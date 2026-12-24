@@ -19,6 +19,10 @@
 
 **How the installer stays safe.** The list of package files is in the script, not in the manifest. Install, disable, remove and restore share one routine: check every folder on the path, note the current content and mode of each file, save a verified backup of the files it will change, replace them one by one only if they are still as noted, and verify the result.
 
+**How versions reach a chat.** Claude Code reads rules when a chat starts and again after `/compact`, and removes HTML comments from them. So the version is in the visible heading of the policy. The policy tells Claude to compare it with the installed `VERSION` at the start of a task and to read the new copy if they differ. Scripts only state facts; the decision to switch stays with the policy the chat already follows. A hook could announce an update, but would need a change to your settings. A plugin cannot ship an always-loaded rule without one.
+
+**How an update stays safe.** `update` takes the release id from the published release and checks every downloaded file against it before it runs any of them. It uses plain downloads instead of Git, so Git settings and hooks play no part. The new version's own `install` then does the work, because it knows its own files.
+
 **Independent of the app around it.** Claude Code loads the rule, and the Codex plugin starts Codex and ties it to the chat. The scripts read only the home folder, the temporary folder and `CODEX_COMPANION_SESSION_ID`, which the plugin sets when a chat starts. An offline test checks this.
 
 **Not used.** AgentKit's `ak orchestrate` needs a job file, polling and a stored run for a single question. There is no DevHarness runtime, hook, daemon or failover.

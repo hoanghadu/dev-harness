@@ -2,7 +2,9 @@
 
 | Symptom | What to do |
 |---|---|
-| No status at the end of a task | Open a new session, then run `install.sh verify` |
+| No status at the end of a task | Type `/compact` or open a new chat, then run `install.sh verify` |
+| A report has no version, or an older one than you installed | That chat still follows the old rules. Type `/compact` |
+| `update` cannot reach GitHub or finds no usable release | Try again later: GitHub limits anonymous requests per hour. Or run `git pull && sh scripts/install.sh install` in a cloned folder |
 | Always `REVIEW_PENDING`, with `EPERM` or `Operation not permitted` | The sandbox exception is missing, or the command did not match it, for example because of a heredoc. See sandbox-compatibility.md |
 | Always `REVIEW_PENDING`, with a login message | Run `codex login status` in Terminal. Inside the sandbox this command fails even when you are logged in |
 | `check` says no job carries the ID | `check` ran in another folder than the review was sent from, the chat was closed, or Codex never started |
@@ -14,6 +16,6 @@
 | `request` says nothing differs | The work is committed. Name the branch or commit it started from with `--base` |
 | `request` reports unresolved merge conflicts | Finish the merge first: edit the files, mark each with `git add` or `git rm`, then ask again |
 | `state` fails | It names the Git command or file. A failed fingerprint is never evidence |
-| `verify` fails after an update | Run `install` again |
+| `verify` fails after an update | See "If an installation or update is interrupted" in rollback.md |
 | More reviews than expected | Keep the plugin's own review gate off: `/codex:setup --disable-review-gate` |
 | Two workflows compete | Look for another workflow in the project's `.claude` folder and in `~/.claude/CLAUDE.md` |

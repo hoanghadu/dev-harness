@@ -80,7 +80,7 @@ ${table(["Verdict", "Meaning"], [
   ["<code>INCONCLUSIVE</code>", "Codex could not inspect the change, so the status is <code>REVIEW_PENDING</code> at best"],
 ])}
 <h3>What a report looks like</h3>
-<figure class="report"><figcaption>Example</figcaption><p class="ask"><b>You</b>Let admins filter users by sign-up date.</p><div><b>Claude</b><dl><dt>Changed</dt><dd>A start and an end date above the user list. The end date is included in the results.</dd><dt>Checks</dt><dd>Unit tests, type check and browser tests passed.</dd><dt>Codex</dt><dd>One P2: users who signed up on the last day were missing. Fixed, with a test, and the repair was reviewed.</dd></dl><p class="end">Standard: ${status("ok", "DONE")}</p></div></figure>
+<figure class="report"><figcaption>Example</figcaption><p class="ask"><b>You</b>Let admins filter users by sign-up date.</p><div><b>Claude</b><dl><dt>Changed</dt><dd>A start and an end date above the user list. The end date is included in the results.</dd><dt>Checks</dt><dd>Unit tests, type check and browser tests passed.</dd><dt>Codex</dt><dd>One P2: users who signed up on the last day were missing. Fixed, with a test, and the repair was reviewed.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness 1.0.10)</p></div></figure>
 </section>
 
 <section class="band" id="compare"><h2>How it compares with similar tools</h2>
@@ -148,7 +148,7 @@ ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
 <p>The matching command then runs with your full access. ${link(`${REPO}/blob/main/docs/sandbox-compatibility.md`, "Read what you accept with it")} before you add the line.</p></li>
 <li><h3>Ask for something</h3>
-<p>Open a new chat, since older ones still have the old rules, and write what you want:</p>
+<p>Open a new chat, or type <code>/compact</code> in an open one to load the rules, and write what you want:</p>
 ${table(["You write", "What to expect"], [
   ["“There's a typo in the README heading.”", "A direct edit and a short report"],
   ["“Let admins filter users by sign-up date.”", "A short approach, code with tests, a Codex review, repairs, a report"],
@@ -159,10 +159,16 @@ ${table(["You write", "What to expect"], [
 <li><h3>Add your project's facts (optional)</h3>
 <p>Copy the parts you need from ${link(`${REPO}/blob/main/templates/project-guardrails.md`, "the project template")} into the project's CLAUDE.md or AGENTS.md: which checks to run, what data is sensitive, what always needs your go-ahead. On project matters, these instructions win.</p></li>
 </ol>
+<h3>Update without a restart</h3>
+<p>Type this in your Claude chat, with the exclamation mark:</p>
+${code("! sh ~/dev-harness-policy/scripts/install.sh update")}
+<p>It downloads the newest release, checks every file, saves the old state and installs. Claude sees the result, reads the new rules and goes on in the same chat. Your other open chats notice the new version at the start of their next task, or at once if you type <code>/compact</code>.</p>
+<p><strong>Which version is this chat using?</strong> Look at the last line of any report, such as <code>Standard: DONE (DevHarness 1.0.10)</code>, or ask Claude.</p>
+<p>Coming from 1.0.9 or older? Run <code>git pull &amp;&amp; sh scripts/install.sh install</code> in the cloned folder one last time, then <code>/compact</code> in open chats.</p>
 <h3>Everyday commands</h3>
 ${table(["Goal", "Command"], [
   ["Check the installation", "<code>sh ~/dev-harness-policy/scripts/install.sh verify</code>"],
-  ["Update, from the cloned folder", "<code>git pull &amp;&amp; sh scripts/install.sh install</code>"],
+  ["Update to the newest release", "<code>sh ~/dev-harness-policy/scripts/install.sh update</code>"],
   ["Turn it off, keep the package", "<code>sh ~/dev-harness-policy/scripts/install.sh disable</code>"],
   ["List the saved states", "<code>sh ~/dev-harness-policy/scripts/install.sh backups</code>"],
   ["Remove it", "<code>sh ~/dev-harness-policy/scripts/install.sh remove</code>"],

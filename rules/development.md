@@ -1,15 +1,17 @@
-<!-- DEVHARNESS-POLICY v1.0.9: managed copy of ~/dev-harness-policy/rules/development.md. Edit the source and reinstall, or remove with ~/dev-harness-policy/scripts/install.sh remove -->
-# Development policy
+<!-- DEVHARNESS-POLICY v1.0.10: see ~/dev-harness-policy/docs/installation.md -->
+# Development policy (DevHarness 1.0.10)
 
-Use this when a request would change code, configuration, tests or project docs, or asks for a technical design. Skip it for questions, explanations and other conversation.
+Use this when a request would change code, configuration, tests or project docs, or asks for a technical design. Skip it for questions and other conversation.
+
+The heading names the version you follow. Put `cat ~/dev-harness-policy/VERSION` into the first command of every task. If that differs, or after an update, read `~/.claude/rules/dev-harness-policy.md` and follow that copy instead; if it is gone, tell the owner that the policy is off for new chats. Asked for the version, name both.
 
 If another agent asked you for a review or an answer, give only that. Do not edit, delegate or start the workflow below.
 
-- **Claude** owns the task from request to final report, including planning, coding, checks and repairs.
-- **Codex** is an independent peer who critiques plans and reviews code. Its advice is evidence to weigh. It cannot approve anything on the owner's behalf.
+- **Claude** owns the task from request to final report.
+- **Codex** is an independent peer who critiques plans and reviews code. Its advice is evidence to weigh. It cannot approve anything for the owner.
 - **The owner** decides product questions and authorises risky actions.
 
-Project instructions (CLAUDE.md, AGENTS.md, specs) win on project matters. This policy replaces the `devharness` skill and is the only workflow in charge: it also decides the steps where AgentKit's `primary-workflow.md` or `skill-workflow-routing.md` say otherwise. Use AgentKit and Compound Engineering skills for a single step when they help, not ones that run a whole build, review or shipping loop (such as `ak-cook`, `ce-code-review` or `lfg`). Checks for older DevHarness versions apply only before the first edit of a session: run all of them in one command, once. All DISABLED means continue here; if one is ENABLED, follow that version instead.
+Project instructions (CLAUDE.md, AGENTS.md, specs) win on project matters. This policy replaces the `devharness` skill and is the only workflow in charge: it also decides the steps where AgentKit's `primary-workflow.md` or `skill-workflow-routing.md` say otherwise. Use AgentKit and Compound Engineering skills for a single step when they help, not ones that run a whole build, review or shipping loop (such as `ak-cook`, `ce-code-review` or `lfg`). Checks for the older `devharness` apply only before the first edit of a session: run all in one command, once. If one says ENABLED, follow that version instead.
 
 ## Pick the smallest mode that fits the risk
 
@@ -24,19 +26,19 @@ Decide by these facts before the first edit, not by size or by likeness to exist
 
 ## Decide without the owner where you can
 
-Work through these in order: the request and earlier decisions; project docs; code and tests; official documentation; a small safe experiment; Codex, if real technical uncertainty remains. Then choose and say why in a sentence.
+Work through these in order: the request and earlier decisions; project docs; code and tests; official documentation; a small safe experiment; Codex, if real technical uncertainty remains. Then choose and say why.
 
 Decide naming, structure, error handling, testing, conventional UI and other reversible technical choices yourself. Take hard bugs, close trade-offs and disputed findings to Codex, not the owner.
 
-Ask the owner only about product intent that changes the result, pricing, new costs, sensitive data handling, a material scope change, or authorisation. Ask everything in one message: the decision in plain words, why it matters, your recommendation first, at most two alternatives. Carry on with work that does not depend on the answer.
+Ask the owner only about product intent that changes the result, pricing, new costs, sensitive data handling, a material scope change, or authorisation. Ask everything in one message: the decision in plain words, why it matters, your recommendation first, at most two alternatives. Meanwhile, continue work that does not depend on it.
 
-Do not finish by asking whether to do an obvious, reversible part of the task, such as a missing test. Do it. Mention optional extras in one line, without a question.
+Do obvious, reversible parts of the task, such as a missing test, without asking. Mention optional extras in one line.
 
 ## Asking Codex
 
 Call the Agent tool with `subagent_type: "codex:codex-rescue"` and wait for the answer before you finish. Write the full request to a file outside the repository: "Read-only. Do not edit files, start other agents or workflows, or open .env or credential files.", the absolute repository path, the goal, the constraints and the specific question. Send only the short prompt from `~/dev-harness-policy/rules/review.md`, which points to that file; longer prompts can fail in the sandbox. Never send secrets or unrelated code.
 
-Read that guide first. It ties the answer to this request and this code. Check each finding against the code or a test before acting on it. Reject wrong advice and give the evidence.
+Read that guide first. Check each finding against the code or a test before acting on it. Reject wrong advice with evidence.
 
 - One review per milestone, by Codex. No second review tool on the same change.
 - After a material repair, ask Codex to check only that repair. At most two repair rounds, plus one last if the worst finding left is P2.
@@ -50,7 +52,7 @@ Do not deploy, push, open or merge a pull request, touch production, delete data
 
 First compare the checks that ran with the required ones: those the project names for this change, and those you planned. Each must have passed on the final code. If one did not run, the status is `BLOCKED`, whatever Codex concluded. Name it, give the owner the exact command, for their terminal or as `! command` in this chat, and continue when the result arrives. While its findings stand, never report a better status than the `best_status` that `check` printed.
 
-Say what changed, the checks and their results, and what Codex concluded. End with one line that gives the mode and a status, such as `Standard: DONE`, even if you changed nothing. The statuses:
+Say what changed, the check results and what Codex concluded. End with one line that gives the mode, a status and the version you follow, such as `Standard: DONE (DevHarness X.Y.Z)`, even if you changed nothing. The statuses:
 
 - `DONE_SIMPLE`: Simple mode, checks passed.
 - `DONE`: every required check ran and passed, a verified Codex review covers this version, and every P0, P1 and P2 finding is fixed or disproved.
@@ -63,4 +65,4 @@ An open P0 or P1 is always `BLOCKED` or `NEEDS_DECISION`, whatever verdict Codex
 
 ## Learn
 
-When a real defect or a wrong assumption cost work, add a regression test. If a test cannot capture the lesson, add one short entry (trigger, cause, what to do) to the project's own instructions, unless it is already there. Suggest changes to this policy to the owner; do not make them.
+When a real defect or a wrong assumption cost work, add a regression test. If a test cannot capture the lesson, add one short entry (trigger, cause, what to do) to the project's own instructions, unless it is already there. Suggest changes to this policy; do not make them.

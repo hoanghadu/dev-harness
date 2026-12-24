@@ -80,7 +80,7 @@ ${table(["Kết luận", "Ý nghĩa"], [
   ["<code>INCONCLUSIVE</code>", "Codex không xem được thay đổi, nên trạng thái tốt nhất chỉ là <code>REVIEW_PENDING</code>"],
 ])}
 <h3>Một báo cáo trông ra sao</h3>
-<figure class="report"><figcaption>Ví dụ</figcaption><p class="ask"><b>Bạn</b>Cho admin lọc người dùng theo ngày đăng ký.</p><div><b>Claude</b><dl><dt>Thay đổi</dt><dd>Thêm ngày bắt đầu và ngày kết thúc phía trên danh sách người dùng. Kết quả tính cả ngày kết thúc.</dd><dt>Kiểm tra</dt><dd>Unit test, kiểm tra kiểu và test trình duyệt đều đạt.</dd><dt>Codex</dt><dd>Một lỗi P2: thiếu người đăng ký vào ngày cuối. Đã sửa, có thêm test, và phần sửa đã được review.</dd></dl><p class="end">Standard: ${status("ok", "DONE")}</p></div></figure>
+<figure class="report"><figcaption>Ví dụ</figcaption><p class="ask"><b>Bạn</b>Cho admin lọc người dùng theo ngày đăng ký.</p><div><b>Claude</b><dl><dt>Thay đổi</dt><dd>Thêm ngày bắt đầu và ngày kết thúc phía trên danh sách người dùng. Kết quả tính cả ngày kết thúc.</dd><dt>Kiểm tra</dt><dd>Unit test, kiểm tra kiểu và test trình duyệt đều đạt.</dd><dt>Codex</dt><dd>Một lỗi P2: thiếu người đăng ký vào ngày cuối. Đã sửa, có thêm test, và phần sửa đã được review.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness 1.0.10)</p></div></figure>
 </section>
 
 <section class="band" id="compare"><h2>So sánh với các công cụ tương tự</h2>
@@ -148,7 +148,7 @@ ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
 <p>Lệnh khớp mẫu này sẽ chạy với toàn bộ quyền của bạn. Hãy ${link(`${REPO}/blob/main/docs/sandbox-compatibility.md`, "đọc kỹ điều bạn chấp nhận (tiếng Anh)")} trước khi thêm.</p></li>
 <li><h3>Đưa ra yêu cầu</h3>
-<p>Mở một chat mới, vì các chat cũ vẫn dùng quy tắc cũ, rồi viết điều bạn muốn:</p>
+<p>Mở một chat mới, hoặc gõ <code>/compact</code> trong chat đang mở để nạp quy tắc, rồi viết điều bạn muốn:</p>
 ${table(["Bạn viết", "Điều sẽ diễn ra"], [
   ["“Tiêu đề README có lỗi chính tả.”", "Sửa trực tiếp và báo cáo ngắn"],
   ["“Cho admin lọc người dùng theo ngày đăng ký.”", "Nêu ngắn gọn cách làm, viết code kèm test, Codex review, sửa lỗi, báo cáo"],
@@ -159,10 +159,16 @@ ${table(["Bạn viết", "Điều sẽ diễn ra"], [
 <li><h3>Bổ sung thông tin của dự án (tuỳ chọn)</h3>
 <p>Chép những phần cần thiết từ ${link(`${REPO}/blob/main/templates/project-guardrails.md`, "mẫu dành cho dự án")} vào CLAUDE.md hoặc AGENTS.md của dự án: cần chạy kiểm tra nào, dữ liệu nào nhạy cảm, việc nào luôn cần bạn đồng ý. Với những vấn đề của dự án, các chỉ dẫn này được ưu tiên.</p></li>
 </ol>
+<h3>Cập nhật mà không cần khởi động lại</h3>
+<p>Gõ dòng này ngay trong chat với Claude, gồm cả dấu chấm than:</p>
+${code("! sh ~/dev-harness-policy/scripts/install.sh update")}
+<p>Lệnh này tải bản phát hành mới nhất, kiểm tra từng file, lưu lại trạng thái cũ rồi cài đặt. Claude thấy kết quả, đọc quy tắc mới và làm tiếp trong cùng chat đó. Các chat khác đang mở sẽ nhận ra bản mới khi bắt đầu việc tiếp theo, hoặc ngay lập tức nếu bạn gõ <code>/compact</code>.</p>
+<p><strong>Chat này đang dùng phiên bản nào?</strong> Hãy xem dòng cuối của báo cáo bất kỳ, ví dụ <code>Standard: DONE (DevHarness 1.0.10)</code>, hoặc hỏi Claude.</p>
+<p>Bạn đang dùng 1.0.9 trở về trước? Hãy chạy <code>git pull &amp;&amp; sh scripts/install.sh install</code> trong thư mục đã clone một lần cuối, rồi gõ <code>/compact</code> trong các chat đang mở.</p>
 <h3>Các lệnh thường dùng</h3>
 ${table(["Mục đích", "Lệnh"], [
   ["Kiểm tra bản cài đặt", "<code>sh ~/dev-harness-policy/scripts/install.sh verify</code>"],
-  ["Cập nhật, chạy trong thư mục đã clone", "<code>git pull &amp;&amp; sh scripts/install.sh install</code>"],
+  ["Cập nhật lên bản mới nhất", "<code>sh ~/dev-harness-policy/scripts/install.sh update</code>"],
   ["Tắt nhưng giữ lại gói", "<code>sh ~/dev-harness-policy/scripts/install.sh disable</code>"],
   ["Xem các trạng thái đã lưu", "<code>sh ~/dev-harness-policy/scripts/install.sh backups</code>"],
   ["Gỡ bỏ", "<code>sh ~/dev-harness-policy/scripts/install.sh remove</code>"],

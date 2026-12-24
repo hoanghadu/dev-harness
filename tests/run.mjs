@@ -809,8 +809,79 @@ test("X18", "nothing but the home folder, the temporary folder and the chat's ow
 
 test("X17", "the version is the same everywhere", () => {
   const v = read(`${PACKAGE}/VERSION`).trim();
-  ok(read(`${PACKAGE}/rules/development.md`).startsWith(`<!-- DEVHARNESS-POLICY v${v}:`), "rule"); ok(read(`${PACKAGE}/README.md`).startsWith(`# DevHarness Policy ${v}\n`), "README");
+  ok(read(`${PACKAGE}/rules/development.md`).startsWith(`<!-- DEVHARNESS-POLICY v${v}:`), "rule"); same(read(`${PACKAGE}/rules/development.md`).split("\n")[1], `# Development policy (DevHarness ${v})`, "the visible heading, because Claude Code removes comments"); ok(/`cat ~\/dev-harness-policy\/VERSION`[^\n]*If that differs, or after an update, read `~\/\.claude\/rules\/dev-harness-policy\.md`/.test(read(`${PACKAGE}/rules/development.md`)), "how an open chat gets a new version"); ok(read(`${PACKAGE}/README.md`).startsWith(`# DevHarness Policy ${v}\n`), "README");
   ok(read(`${PACKAGE}/CHANGELOG.md`).startsWith(`# Changelog\n\n## ${v} `), "changelog");
+});
+
+// ------------------------------------------------------------------ update
+
+function published(dir, version = "99.0.0", { change = () => {}, notes = (id) => `Changes\\n\\n## Release id\\n\\n\`${id}\`\\n`, tag = `v${version}`, before = "" } = {}) { // a stand-in for GitHub, reached through a stand-in for curl
+  const p = otherVersion(dir, version), log = path.join(dir, "urls"); change(p);
+  write(`${dir}/latest`, `{\n  "tag_name": "${tag}",\n  "body": "${notes(sha(manifest(p)))}"\n}\n`); write(log, "");
+  write(`${dir}/bin/curl`, `#!/bin/sh\nfor a; do [ "$last" != -o ] || out=$a; last=$a; done\necho "$*" >> "${log}"\n${before}\ncase $last in\n  https://api.github.com/repos/hoanghadu/dev-harness/releases/latest) cp "${dir}/latest" "$out" ;;\n  https://raw.githubusercontent.com/hoanghadu/dev-harness/v${version}/*) cp "${p}/\${last#https://raw.githubusercontent.com/hoanghadu/dev-harness/v${version}/}" "$out" ;;\n  *) exit 22 ;;\nesac\n`);
+  fs.chmodSync(`${dir}/bin/curl`, 0o755);
+  return { p, env: { PATH: `${dir}/bin:${process.env.PATH}`, TMPDIR: (fs.mkdirSync(`${dir}/tmp`), `${dir}/tmp`) }, urls: () => read(log).trim().split("\n").filter(Boolean), left: () => fs.readdirSync(`${dir}/tmp`) };
+}
+const update = (h, g) => installer(h, ["update"], { from: path.join(h, PKG), env: g.env });
+function refusesUpdate(h, g, text) { const a = tree(h), r = update(h, g); exit(r, 1); has(r, text); same(tree(h), a, "home folder"); same(g.left().join(), "", "temporary files"); return r; }
+
+test("U01", "an update from the installed copy brings the published version, saves the old one and cleans up", (d) => {
+  const h = installed(d), old = tree(path.join(h, PKG)), g = published(d), r = update(h, g); exit(r, 0);
+  has(r, "to 99.0.0."); has(r, "/compact"); has(installer(h, ["verify", sha(manifest(g.p))], { from: g.p }), "Verified version 99.0.0"); same(g.left().join(), "", "temporary files");
+  ok(g.urls().every((u) => u.startsWith("-q ") && u.includes("--proto =https --proto-redir =https")), "curl reads no settings and stays on https");
+  exit(installer(h, ["restore", backupId(r)]), 0); same(tree(path.join(h, PKG)), old, "restored");
+});
+test("U01", "no newer version: nothing changes, and an edited or incomplete installation is named", (d) => {
+  const v = read(`${PACKAGE}/VERSION`).trim(), h = home(d), g = published(d, v); exit(installer(h, ["install"], { from: g.p }), 0); const a = tree(h), r = update(h, g); exit(r, 0); has(r, "nothing to update"); same(tree(h), a, "home folder"); same(g.urls().length, 1, "requests");
+  fs.appendFileSync(path.join(h, RULE), "mine\n"); refusesUpdate(h, g, "edited, incomplete or another build");
+  fs.mkdirSync(`${d}/2`); const other = installed(`${d}/2`), g2 = published(`${d}/2`, v, { change: (p) => { fs.appendFileSync(`${p}/README.md`, "final\n"); sign(p); } }); refusesUpdate(other, g2, "another build");
+  fs.mkdirSync(`${d}/3`); const ahead = home(`${d}/3`), g3 = published(`${d}/3`, v); exit(installer(ahead, ["install"], { from: otherVersion(`${d}/3`, "98.0.0") }), 0);
+  const b = tree(ahead), r3 = update(ahead, g3); exit(r3, 0); has(r3, "nothing to update"); same(tree(ahead), b, "newer than published"); same(g3.urls().length, 1, "requests");
+});
+test("U01", "versions are compared by number, and only the usual form counts", (d) => {
+  const h = installed(d), at = (v) => fs.writeFileSync(path.join(h, PKG, "VERSION"), `${v}\n`), g = published(d, "2.10.0");
+  for (const v of ["2.9.9", "2.2.11", "1.99.99"]) { fs.mkdirSync(`${d}/${v}`); const h2 = installed(`${d}/${v}`); fs.writeFileSync(path.join(h2, PKG, "VERSION"), `${v}\n`); has(update(h2, g), `Updating from ${v} to 2.10.0.`); }
+  for (const v of ["2.10.1", "2.11.0", "3.0.0", "10.0.0"]) { at(v); refusesUpdate(h, g, "no newer one"); }
+  for (const v of ["", "1.0", "1.0.0.0", "01.0.0", "1.0.0-rc", "1.0.0\n2.0.0", "99999.0.0"]) { at(v); refusesUpdate(h, g, "is damaged"); }
+});
+test("U02", "a policy that is off or not installed is not switched on, not even when that happens during the download", (d) => {
+  const h = installed(d), rule = path.join(h, RULE), g = published(d, "99.0.0", { before: `case $* in *VERSION*) rm -f "${rule}" ;; esac` });
+  const r = update(h, g); exit(r, 1); has(r, "the policy is off"); ok(!fs.existsSync(rule), "switched on"); same(read(path.join(h, PKG, "VERSION")), read(`${PACKAGE}/VERSION`), "version");
+  refusesUpdate(h, g, "the policy is off"); fs.mkdirSync(`${d}/2`); const empty = home(`${d}/2`), x = installer(empty, ["update"], { env: g.env }); exit(x, 1); has(x, "not installed"); same(tree(empty), "", "home folder");
+});
+for (const [name, options, text] of [
+  ["a changed file", { change: (p) => fs.appendFileSync(`${p}/scripts/install.sh`, "\ntouch \"$HOME/ran\"\n") }, "scripts/install.sh does not match"],
+  ["a file list that is not the published one", { notes: () => `Release id\\n\\n\`${"0".repeat(64)}\`` }, "not the published release"],
+  ["an unsafe file name", { change: (p) => fs.appendFileSync(manifest(p), `${"0".repeat(64)}  ../../x\n`) }, "unsafe file name"],
+  ["another VERSION than its tag", { change: (p) => { fs.writeFileSync(`${p}/VERSION`, "98.0.0\n"); sign(p); } }, "is not complete"],
+  ["a missing file", { change: (p) => fs.rmSync(`${p}/README.md`) }, "could not download README.md"],
+  ["no release id in its notes", { notes: () => "Changes" }, "no usable release"],
+  ["a tag that is not a version", { tag: "nightly" }, "no usable release"],
+]) test("U02", `an update stops before it runs anything: ${name}`, (d) => { const h = installed(d); refusesUpdate(h, published(d, "99.0.0", options), text); });
+test("U02", "without a connection nothing changes", (d) => { const h = installed(d); refusesUpdate(h, published(d, "99.0.0", { before: "exit 6" }), "could not ask GitHub"); });
+test("U01", "a file list without a final line break is read to the end", (d) => {
+  const h = installed(d), g = published(d, "99.0.0", { change: (p) => fs.writeFileSync(manifest(p), read(manifest(p)).trimEnd()) }); exit(update(h, g), 0); has(installer(h, ["verify"]), "Verified version 99.0.0");
+});
+const shown = (r) => [...r.all.matchAll(/go back with: (.*)/g)].map((m) => m[1]).reverse(); // the commands to go back, the last one first
+const printed = (r, h) => { ok(shown(r).length, "no command shown"); let x; for (const c of shown(r)) exit(x = run("sh", ["-c", c], { env: { HOME: h } }), 0); return x; }; // exactly as shown
+const places = (d) => { const e = path.join(d, "it's here"); fs.mkdirSync(e); return e; };
+test("U02", "an update stopped by a signal has already said how to go back", (d) => {
+  const h = installed(places(d)), a = tree(path.join(h, PKG)), rule = sha(path.join(h, RULE)), g = published(d), s = shim(d, "mv", `[ $n -ne 5 ] || { kill -TERM $(cat "${d}/pid") $PPID; exit 1; }`); // both shells, as Ctrl-C does
+  const r = run("sh", ["-c", `echo $$ > "${d}/pid"; exec sh "$HOME/${PKG}/scripts/install.sh" update`], { env: { HOME: h, ...g.env, ...s } }); exit(r, 143); ok(!r.all.includes("Installed version"), "reported success");
+  ok(tree(path.join(h, PKG)) !== a, "nothing was replaced yet"); same(g.left().join(), "", "temporary files"); exit(printed(r, h), 0); same(tree(path.join(h, PKG)), a, "restored"); same(sha(path.join(h, RULE)), rule, "rule");
+});
+test("U02", "an update that fails halfway says so and can be undone with the command shown", (d) => {
+  const h = installed(places(d)), a = tree(path.join(h, PKG)), g = published(d), s = shim(d, "mv", "[ $n -ne 5 ] || exit 1"), r = update(h, { env: { ...g.env, ...s } }); exit(r, 1); has(r, "did not finish"); has(r, "Partly done");
+  same(g.left().join(), "", "temporary files"); exit(printed(r, h), 0); same(tree(path.join(h, PKG)), a, "restored");
+});
+test("U02", "a removal stopped after it deleted its own script can be undone with the command shown", (d) => {
+  const h = installed(places(d)), a = tree(path.join(h, PKG)), s = shim(d, "rm", `case $* in */${PKG}/scripts/install.sh) "$real" "$@"; kill -TERM $PPID; exit 1 ;; esac`);
+  const r = installer(h, ["remove"], { from: path.join(h, PKG), env: s }); exit(r, 143); ok(!fs.existsSync(path.join(h, PKG, "scripts/install.sh")), "the script is still there"); has(r, "run the later command first");
+  same(shown(r).length, 2, "commands"); exit(printed(r, h), 0); same(tree(path.join(h, PKG)), a, "restored"); has(installer(h, ["verify", sha(manifest(PACKAGE))], { from: path.join(h, PKG) }), "active rule matches");
+});
+test("U02", "an update that cannot make a backup changes nothing and promises no way back", (d) => {
+  const h = installed(d), a = tree(h), g = published(d); fs.chmodSync(path.join(h, STORE), 0o500); const r = update(h, g); fs.chmodSync(path.join(h, STORE), 0o700);
+  exit(r, 1); has(r, "could not create the backup folder"); has(r, "If a command to go back is shown"); same(shown(r).length, 0, "commands"); same(tree(h), a, "home folder"); same(g.left().join(), "", "temporary files");
 });
 
 // ------------------------------------------------------------------ the tests themselves

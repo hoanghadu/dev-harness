@@ -13,6 +13,8 @@
 - **A plan that exists only in the chat has no fingerprint.** For a plan review, the check covers the repository the plan was based on.
 - **"Read-only" covers files, not reading.** Codex can read what your user account can read. The prompt tells it to leave credential files alone, but that is only an instruction.
 - **The manifest is not signed.** Someone who changes a file and its manifest entry passes `verify`. Compare the printed release id with the one in the release report.
+- **An open chat can lag behind.** Claude compares its version with the installed one at the start of a task, because the rules say so. Nothing forces it, and there is no notice when a new release appears.
+- **`update` trusts this project's GitHub account.** It checks that the files are those of the published release, not who published it. To compare for yourself, read the release first and install from a clone.
 - **Two installers at the same moment** are not locked against each other. Each change is rechecked just before it is made, which leaves a very small gap.
 - **Review costs time** and usage on both subscriptions. There is no failover if one of them runs out.
 - **Other workflow rules can compete**, in a project or in `~/.claude/CLAUDE.md`.

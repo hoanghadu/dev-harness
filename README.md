@@ -1,4 +1,4 @@
-# DevHarness Policy 1.0.9
+# DevHarness Policy 1.0.10
 
 **Claude Code does the work. Codex checks it. You decide what matters.**
 
@@ -42,11 +42,13 @@ Then open a new chat and ask for what you want.
 | Goal | Command |
 |---|---|
 | Is it installed correctly? | `sh ~/dev-harness-policy/scripts/install.sh verify` |
-| Update, from the cloned folder | `git pull && sh scripts/install.sh install` |
+| Update | `sh ~/dev-harness-policy/scripts/install.sh update` |
 | Turn it off | `sh ~/dev-harness-policy/scripts/install.sh disable` |
 | Turn it on again | `sh ~/dev-harness-policy/scripts/install.sh install` |
 | Go back to an earlier state | [docs/rollback.md](docs/rollback.md) |
 | Run the offline tests | `node tests/run.mjs` |
+
+To update without leaving your chat, type `! sh ~/dev-harness-policy/scripts/install.sh update` in it. Claude then goes on with the new rules, and no restart is needed. Every report ends with the version that chat follows, such as `Standard: DONE (DevHarness 1.0.10)`. The first update from 1.0.9 or older still needs `git pull && sh scripts/install.sh install` in the cloned folder, then `/compact` in open chats.
 
 To turn it off in one project only, add this to the project's `.claude/settings.local.json`:
 

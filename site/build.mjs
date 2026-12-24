@@ -32,6 +32,7 @@ need(inOrder(listed) === inOrder(packaged), "SHA256SUMS does not list exactly th
 // The declarations themselves: another mention of the version elsewhere in the file does not count.
 for (const [file, declared] of Object.entries({ "README.md": /^# DevHarness Policy (\S+)\n/, "rules/development.md": /^<!-- DEVHARNESS-POLICY v(\S+): /, "docs/rollback.md": /^Run `restore` from the (\S+) release folder\./m }))
   need(declared.exec(read(file).toString())?.[1] === version, `${file} does not name version ${version}`);
+need(read("rules/development.md").toString().split("\n")[1] === `# Development policy (DevHarness ${version})`, `the heading of rules/development.md does not name version ${version}`);
 need(releases[0]?.version === version, `site/releases.json starts with ${releases[0]?.version}, but VERSION is ${version}`);
 need(releases.map((r) => `${r.version} ${r.date}`).join() === changelog.join(), "site/releases.json and CHANGELOG.md do not list the same versions and dates");
 for (const r of releases) for (const lang of ["en", "vi"])

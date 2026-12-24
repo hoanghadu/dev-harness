@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.10 (2026-12-25)
+
+Updating took a clone, a pull and a restart, and nobody could see which version a chat was following. The version was only in a comment, which Claude Code removes before Claude reads the rules:
+
+- `install.sh update` gets the newest published release from any folder. It checks every file against the release id before it runs anything, and never switches on a policy that is off.
+- No restart is needed. Claude compares its version with the installed one at the start of a task and reads the new rules if they differ. Typed in the chat with `!`, an update takes effect there at once.
+- Every report ends with the version the chat follows, and Claude can name it when asked.
+
 ## 1.0.9 (2026-12-25)
 
 After a release whose last small repair stayed unreviewed because the limit was reached, and whose report did not say so:

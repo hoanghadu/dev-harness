@@ -1,7 +1,8 @@
 #!/bin/sh
 # DevHarness Policy installer. Usage:
-#   install.sh install | verify [release-id] | disable | remove | restore BACKUP | backups
+#   install.sh install | update | verify [release-id] | disable | remove | restore BACKUP | backups
 #
+# Only update uses the network: it downloads the newest published release and runs its install.
 # It manages only the files in $FILES below $HOME/dev-harness-policy, and the active rule
 # $HOME/.claude/rules/dev-harness-policy.md. Every change first saves a verified backup in
 # $HOME/dev-harness-policy-backups (private to you). It never follows links and never deletes
@@ -15,6 +16,7 @@ FILES="ARCHITECTURE.md CHANGELOG.md LIMITATIONS.md README.md VERSION docs/instal
 PKG=dev-harness-policy
 RULE=.claude/rules/dev-harness-policy.md
 STORE=dev-harness-policy-backups
+repo=hoanghadu/dev-harness
 
 say() { printf '%s\n' "$*"; }
 die() { say "Stopped: $*" >&2; exit 1; }
@@ -109,6 +111,10 @@ make_backup() { # label version; saves only the files that will change
   say "files $(grep -c '^file ' "$bdir/record")" >> "$bdir/record"
   say "verified yes" >> "$bdir/record"
   sum "$bdir/record" > "$bdir/record.sha256"
+  # The backup brings its own installer: this script may be a download that goes away, or be removed itself.
+  ( umask 077; cp "$self" "$bdir/install.sh" ) || die "backup of the installer failed; nothing was changed"
+  back="sh '$(printf %s "$bdir" | sed "s/'/'\\\\''/g")/install.sh' restore $id"
+  say "Saved the present state. If this is interrupted, go back with: $back"
 }
 
 apply() { # label version
@@ -117,7 +123,7 @@ apply() { # label version
   while IFS="$tab" read -r r want was from; do [ "$(state "$r")" = "$want" ] || todo=$((todo + 1)); done < "$plan"
   [ "$todo" -gt 0 ] || return 0
   make_backup "$1" "$2"
-  hint="Partly done. To go back: sh $0 restore $id"
+  hint="Partly done. To go back: $back"
   while IFS="$tab" read -r r want was from; do
     [ "$was" != "$want" ] || continue
     if why=$(unsafe "$r"); then die "$why. $hint"; fi
@@ -159,7 +165,43 @@ do_install() {
   check_package "$home/$PKG" || die "installation is incomplete"
   for e in $edited; do say "You had edited $e. Your version is saved in $bdir/files/$e"; done
   say "Installed version $version, $changed file(s) changed. Release id $(sum "$home/$PKG/SHA256SUMS")"
-  [ "$changed" -eq 0 ] || { say "Backup: $id"; say "Open a new Claude session to use it."; }
+  [ "$changed" -eq 0 ] || { say "Backup: $id"
+    say "New chats use it. An open chat keeps its old copy until you type /compact, or Claude reads ~/$RULE again."; }
+}
+
+# ---- update: nothing downloaded is run before all of it matches the release id in the published release
+fetch() { curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 60 -o "$2" "https://$1"; }
+is_version() { case $1 in *[!0-9.]*) return 1 ;; esac; printf '%s\n' "$1" | grep -Eq '^(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){2}$'; }
+newer() { awk -v a="$1" -v b="$2" 'BEGIN { split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0); exit 1 }'; }
+can_update() {
+  require_safe "$PKG/VERSION"; require_safe "$RULE"
+  [ -f "$home/$PKG/VERSION" ] || die "the policy is not installed. Use install. Nothing was changed."
+  [ -f "$home/$RULE" ] || die "the policy is off, and an update would switch it on. Run install first if you want that. Nothing was changed."
+}
+
+do_update() {
+  command -v curl >/dev/null 2>&1 || die "curl is required for an update. Nothing was changed."
+  can_update; old=$(version_here); is_version "$old" || die "$home/$PKG/VERSION is damaged. See docs/rollback.md. Nothing was changed."
+  fetch "api.github.com/repos/$repo/releases/latest" "$work/release" || die "could not ask GitHub for the newest release. Nothing was changed."
+  latest=$(sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' "$work/release"); release=$(sed -n 's/.*Release id\(\\[rn]\)*`\([0-9a-f]\{64\}\)`.*/\2/p' "$work/release")
+  is_version "$latest" && [ ${#release} -eq 64 ] || die "the answer from GitHub names no usable release. Nothing was changed."
+  if ! newer "$latest" "$old"; then
+    id=; [ "$latest" != "$old" ] || id=$release
+    ( do_verify "$id" ) || die "version $old is installed and no newer one is published, but this installation is edited, incomplete or another build. See docs/rollback.md. Nothing was changed."
+    say "The newest published version is $latest. There is nothing to update."; return 0
+  fi
+  new="$work/new"; mkdir "$new"; from="raw.githubusercontent.com/$repo/v$latest"
+  fetch "$from/SHA256SUMS" "$new/SHA256SUMS" || die "could not download version $latest. Nothing was changed."
+  [ "$(sum "$new/SHA256SUMS")" = "$release" ] || die "the download is not the published release $latest. Nothing was changed."
+  ! grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9_][A-Za-z0-9._/-]*$' "$new/SHA256SUMS" && ! grep -Fq .. "$new/SHA256SUMS" || die "release $latest lists an unsafe file name. Nothing was changed."
+  while read -r h f || [ -n "$h" ]; do
+    mkdir -p "$(dirname "$new/$f")"; fetch "$from/$f" "$new/$f" || die "could not download $f. Nothing was changed."
+    [ "$(sum "$new/$f")" = "$h" ] || die "the downloaded $f does not match release $latest. Nothing was changed."
+  done < "$new/SHA256SUMS"
+  [ -f "$new/scripts/install.sh" ] && [ "$(cat "$new/VERSION")" = "$latest" ] || die "release $latest is not complete. Nothing was changed."
+  can_update; [ "$(version_here)" = "$old" ] || die "the installed version changed during the download. Nothing was changed by this command."
+  say "Updating from $old to $latest."
+  sh "$new/scripts/install.sh" install || die "the update did not finish, for the reason above. If a command to go back is shown, run it before you try again."
 }
 
 do_verify() {
@@ -188,6 +230,7 @@ do_remove() {
   require_safe "$RULE"; add "$RULE" - "$(state "$RULE")" ''
   # The rule goes first and on its own, so a problem in the package folder cannot keep it active.
   apply remove-rule none; [ "$changed" -eq 0 ] || say "The policy is off for new sessions. Backup: $id"
+  [ "$changed" -eq 0 ] || say "The package files are next, with a backup of their own. To undo both steps, run the later command first."
   : > "$plan"; left=0
   for r in $(managed); do
     [ "$r" != "$RULE" ] || continue
@@ -245,20 +288,21 @@ do_restore() {
 }
 
 main() {
-  src=$(cd "$(dirname "$0")/.." && pwd -P)
+  src=$(cd "$(dirname "$0")/.." && pwd -P); self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
   home=$(cd "${HOME:?}" && pwd -P); [ "$home" != / ] || die "HOME must not be /"
   tab=$(printf '\t'); tmp=; id=; bdir=; changed=0
   work=$(mktemp -d "${TMPDIR:-/tmp}/dhp.XXXXXX"); plan="$work/plan"; : > "$plan"
-  trap '[ -z "$tmp" ] || rm -f "$tmp"; rm -f "$plan" "$plan.rec"; rmdir "$work" 2>/dev/null || true' EXIT
+  trap '[ -z "$tmp" ] || rm -f "$tmp"; rm -f "$plan" "$plan.rec" "$work/release"; rm -rf "${work:?}/new"; rmdir "$work" 2>/dev/null || true' EXIT
   trap 'exit 130' INT; trap 'exit 143' TERM HUP
   case "${1:-}" in
     install) do_install ;;
+    update) do_update ;;
     verify) do_verify "${2:-}" ;;
     disable) do_disable ;;
     remove) do_remove ;;
     restore) do_restore "${2:-}" ;;
     backups) ls -1 "$home/$STORE" 2>/dev/null || say "No backups yet." ;;
-    *) say "Usage: sh $0 install | verify [release-id] | disable | remove | restore BACKUP | backups" >&2; exit 2 ;;
+    *) say "Usage: sh $0 install | update | verify [release-id] | disable | remove | restore BACKUP | backups" >&2; exit 2 ;;
   esac
 }
 main "$@"; exit

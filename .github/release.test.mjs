@@ -41,6 +41,7 @@ commit(["1.0.0"], "a"); const first = commit(["1.0.0"], "b"), second = commit(["
 let r = release("publish"); assert.equal(r.status, 0, r.stderr);
 assert.deepEqual(Object.entries(releases()).map(([tag, x]) => [tag, x.target, x.latest]), [["v1.0.0", first, false], ["v1.0.1", second, true]], "every version at its last commit, only the newest is the latest");
 assert.match(releases()["v1.0.1"].body, /^- Change in 1\.0\.1\.\n[^]*- Thay đổi trong 1\.0\.1\.\n[^]*`[0-9a-f]{64}`/); assert.doesNotMatch(releases()["v1.0.1"].body, /1\.0\.0/);
+assert.match(releases()["v1.0.1"].body, /\n## Release id\n\n`[0-9a-f]{64}`\n/, "install.sh update reads this form");
 console.log("PASS  creates a release for every version that has a licence");
 
 for (const [tag, x] of Object.entries(releases())) git("tag", tag, x.target);

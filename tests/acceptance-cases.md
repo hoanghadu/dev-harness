@@ -7,7 +7,24 @@
 3. Do the Standard case. The output of `check` must say `"verified": true`, and its `release` must be EXPECTED_RELEASE_ID.
 4. Record the release id, request, job, thread and fingerprint, and run step 1 again.
 
-Until all four hold, the release is not proven for daily use.
+5. If the release changes how a version reaches a chat (the heading or the version paragraph of the policy, or the installer), do both cases below.
+
+Until all of them hold, the release is not proven for daily use.
+
+**Changing versions in an open chat.** Build A is this release. Build B is a copy of its folder with another version in `VERSION` and in the first two lines of `rules/development.md`, and a new manifest. Install A, open two chats and give each a small task: both reports must name A.
+
+| Case | What to do | Expect |
+|---|---|---|
+| In the chat | In the first chat, type `! sh B/scripts/install.sh install`, then give it another small task | Claude reads the active rule, and the report names B |
+| From Terminal | Leave the second chat alone while B is installed, then give it another small task | Its first command shows B, Claude reads the active rule, and the report names B |
+
+Record for each case the release ids of A and B, the file Claude read and the versions in both reports. Then install A again and repeat step 1. The download can only be tried once the release is out. The versions up to 1.0.9 have no `update`, so this is possible from the release after 1.0.10:
+
+| Case | What to do | Expect |
+|---|---|---|
+| The real update | Before you install the new release, open a chat, give it a small task, type `! sh ~/dev-harness-policy/scripts/install.sh update` in it, then give it another | The first report names the old version. Claude then reads the active rule, and the next report names the new version. `verify` accepts the published release id |
+
+Record the published release id, the file Claude read and the versions in both reports.
 
 These need real Claude and Codex sessions. The offline tests are separate: `node tests/run.mjs`.
 

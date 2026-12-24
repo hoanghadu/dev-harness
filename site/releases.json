@@ -1,4 +1,7 @@
 [
+  { "version": "1.0.10", "date": "2026-12-25", "changelog": "ddc90efb975f",
+    "en": ["Update with one command from any folder, or right in the chat. Every file is checked against the published release before anything runs.", "No restart needed: open chats notice the new version at the start of their next task and read the new rules.", "Every report ends with the version the chat follows, so you always know which one is running."],
+    "vi": ["Cập nhật bằng một lệnh từ bất kỳ thư mục nào, hoặc ngay trong chat. Mọi file được đối chiếu với bản đã phát hành trước khi có gì được chạy.", "Không cần khởi động lại: các chat đang mở nhận ra bản mới khi bắt đầu việc tiếp theo và tự đọc quy tắc mới.", "Mỗi báo cáo kết thúc bằng phiên bản mà chat đang theo, nên bạn luôn biết bản nào đang chạy."] },
   { "version": "1.0.9", "date": "2026-12-25", "changelog": "329af392172b",
     "en": ["When only limited defects remain after the second repair, Codex gets one last check instead of leaving the final fix unreviewed.", "REVIEW_PENDING now says whether the review is missing, unverified, outdated or left a defect open, and names your choices."],
     "vi": ["Khi sau lần sửa thứ hai chỉ còn lỗi có phạm vi hạn chế, Codex được kiểm tra thêm một lần cuối, thay vì để phần sửa cuối không ai review.", "REVIEW_PENDING giờ nói rõ review bị thiếu, không xác minh được, đã cũ hay còn để ngỏ một lỗi, và nêu các lựa chọn của bạn."] },
