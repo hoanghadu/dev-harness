@@ -17,7 +17,7 @@ const problems = [], need = (value, message) => { if (!value) problems.push(mess
 const version = read("VERSION").toString().trim();
 const releases = JSON.parse(read("site/releases.json"));
 const entries = read("CHANGELOG.md").toString().split(/^## /m).slice(1).map((e) => e.trim());
-const changelog = entries.map((e) => e.split("\n")[0].replace(/[()]/g, ""));
+const changelog = entries.map((e) => /^(\S+) \((\S+)\)$/m.exec(e.split("\n")[0])?.slice(1).join(" ") ?? "a heading that is not VERSION (DATE)");
 
 // The release id shown on the site is only right if the manifest matches the files.
 const listed = [];

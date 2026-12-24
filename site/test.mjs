@@ -37,7 +37,12 @@ test("a file missing from the manifest", "does not list exactly", ({ edit }) => 
 test("a file twice in the manifest", "does not list exactly", ({ edit }) => edit("SHA256SUMS", (s) => s + s.split("\n")[0] + "\n"));
 test("an extra file in the manifest", "does not list exactly", ({ edit, sum }) => edit("SHA256SUMS", (s) => `${s}${sum("site/style.css")}  site/style.css\n`));
 test("one name that stands for two", "does not list exactly", ({ edit, sum, put }) => { put("LIMITATIONS.md,README.md", "x"); edit("SHA256SUMS", (s) => `${s.replace(/^.*  (LIMITATIONS|README)\.md\n/gm, "")}${sum("LIMITATIONS.md,README.md")}  LIMITATIONS.md,README.md\n`); });
-test("an edited changelog entry", `the changelog entry for ${version} changed`, ({ edit, resum }) => { edit("CHANGELOG.md", (s) => s.replace(/^- .*$/m, "- Something else.")); resum(); });
+test("an edited changelog entry", `the changelog entry for ${version} changed`, ({ edit, resum }) => { edit("CHANGELOG.md", (s) => s.replace(/^## .*$/m, "$&\n\nSomething else.")); resum(); });
+test("a changelog heading in another form", "do not list the same versions and dates", ({ edit, resum, notes }) => {
+  let entry;
+  edit("CHANGELOG.md", (s) => { const now = s.replace(/^(## \S+) \((\S+)\)$/m, "$1 $2"); entry = now.split(/^## /m)[1].trim(); return now; });
+  resum(); notes((r) => { r[0].changelog = createHash("sha256").update(entry).digest("hex").slice(0, 12); });
+});
 test("no Vietnamese notes", 'has no notes in "vi"', ({ notes }) => notes((r) => { r[0].vi = []; }));
 test("notes copied from another release", "is used twice", ({ notes }) => notes((r) => { r[0].vi[0] = `${r[1].vi[0]} `; }));
 test("a section renamed in one language", "do not have the same sections", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace('id="different"', 'id="khac"')));
