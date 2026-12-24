@@ -67,7 +67,8 @@ Before you report, run `codex-evidence.sh state`. If it differs from the reviewe
 
 The owner has to be able to decide from the last line alone. In plain words, it says
 
-- why, in the words of `check` made plain: its `reasons` if the review did not verify, otherwise its `held_back_by`, with the open finding if there is one. If there was nothing to check, name the error, and add it if the repair limit is reached
+- why, in the words of `check` made plain: its `reasons` if the review did not verify, otherwise its `held_back_by`, with the open finding if there is one. If there was nothing to check, name the error
+- whether the repair limit is reached, whatever `check` printed, because it does not count the rounds
 - what was reviewed, and no more than `check` confirmed. Only if Codex never started has nobody else read the change. If it started but no review verified, say that the review does not count and that it is unknown what Codex read
 - what the owner can choose, your recommendation first: allow one more check, restore access to Codex, accept the change as it is, or whatever fits the reason.
 
