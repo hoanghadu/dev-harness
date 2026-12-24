@@ -16,17 +16,27 @@ const problems = [], need = (value, message) => { if (!value) problems.push(mess
 
 const version = read("VERSION").toString().trim();
 const releases = JSON.parse(read("site/releases.json"));
-const changelog = [...read("CHANGELOG.md").toString().matchAll(/^## (\S+) \((\S+)\)$/gm)].map(([, v, date]) => `${v} ${date}`);
+const entries = read("CHANGELOG.md").toString().split(/^## /m).slice(1).map((e) => e.trim());
+const changelog = entries.map((e) => e.split("\n")[0].replace(/[()]/g, ""));
 
 // The release id shown on the site is only right if the manifest matches the files.
+const listed = [];
 for (const line of read("SHA256SUMS").toString().trim().split("\n")) {
   const [, sum, name] = /^([0-9a-f]{64})  (.+)$/.exec(line) ?? [];
   need(name && sha256(read(name)) === sum, `SHA256SUMS does not match: ${name ?? line}`);
+  listed.push(name);
 }
+const packaged = /^FILES="([^"]+)"$/m.exec(read("scripts/install.sh"))[1].split(" ");
+need([...listed].sort().join() === [...packaged].sort().join(), "SHA256SUMS does not list exactly the files in FILES in scripts/install.sh");
+const names = { "README.md": `# DevHarness Policy ${version}\n`, "rules/development.md": `<!-- DEVHARNESS-POLICY v${version}: `, "docs/rollback.md": `the ${version} release folder` };
+for (const [file, text] of Object.entries(names)) need(read(file).toString().includes(text), `${file} does not name version ${version}`);
 need(releases[0]?.version === version, `site/releases.json starts with ${releases[0]?.version}, but VERSION is ${version}`);
 need(releases.map((r) => `${r.version} ${r.date}`).join() === changelog.join(), "site/releases.json and CHANGELOG.md do not list the same versions and dates");
 for (const r of releases) for (const lang of ["en", "vi"])
   need(r[lang]?.length && r[lang].every((s) => s.trim()), `release ${r.version} has no notes in "${lang}"`);
+// Whoever edits a changelog entry has to look at both languages again, and then records the new value.
+releases.forEach((r, i) => { const now = sha256(entries[i] ?? "").slice(0, 12); need(r.changelog === now, `the changelog entry for ${r.version} changed: check its notes in both languages, then set "changelog": "${now}"`); });
+for (const lang of ["en", "vi"]) { const notes = releases.flatMap((r) => r[lang] ?? []); need(new Set(notes).size === notes.length, `a release note in "${lang}" is used twice`); }
 for (const lang of ["en", "vi"]) need(releases.every((r) => r.en?.length === r[lang]?.length), `the release notes in "${lang}" have another number of points`);
 
 const context = { version, releases, releaseId: sha256(read("SHA256SUMS")) };

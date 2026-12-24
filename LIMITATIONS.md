@@ -1,7 +1,7 @@
 # Limitations
 
 - **These are instructions, not enforcement.** Claude usually follows them, but nothing stops a session that does not. Permission rules, the sandbox and branch protection remain the real barriers.
-- **Codex cannot run inside Claude's command sandbox.** It needs an exception that only you can make, and the excluded command then runs with your full access. Without it, work that needs a review ends as `REVIEW_PENDING`. See docs/sandbox-compatibility.md.
+- **Codex cannot run inside Claude's command sandbox.** It needs an exception that only you can make, and the excluded command then runs with your full access. Without it, work that needs a review ends as `REVIEW_PENDING`, and the risky part of Critical work is not started. See docs/sandbox-compatibility.md.
 - **The evidence check guards against mix-ups, not against forgery.** It reads the plugin's own records, which any program running as you could edit. It shows that a read-only job answered this request about this code, and that the reviewer says it read every changed file. It does not show that it did, or that it understood them.
 - **Records are short-lived.** The plugin deletes them when the chat closes, so the check must run before that. Afterwards the review can no longer be verified.
 - **The fingerprint leaves some things out**, and lists them: files that may hold secrets, submodule contents and nested repositories. For the first group it notices a change by size, time and mode, but inside the sandbox even that can be denied. `check` therefore stops at `REVIEW_PENDING` until each such file is declared untouched, and that declaration is Claude's word. Files ignored by Git are left out without a note.

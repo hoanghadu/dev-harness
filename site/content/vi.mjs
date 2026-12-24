@@ -95,7 +95,7 @@ ${table(["Công cụ", "Là gì", "Công việc được review ra sao", "Nên c
 
 <section class="band tint" id="different"><h2>Vì sao giải pháp này khác biệt</h2>
 ${cards("points", [
-  [icon.print, `Bằng chứng thay cho lời hứa`, `Review bằng mô hình thứ hai thì nơi khác cũng có. Ở đây, mỗi review còn được gắn với đúng một yêu cầu và đúng một trạng thái của code. Sửa thêm một dòng sau đó là script nhận ra.`],
+  [icon.print, `Bằng chứng thay cho lời hứa`, `Review bằng mô hình thứ hai thì nơi khác cũng có. Ở đây, mỗi review còn được gắn với đúng một yêu cầu và đúng một trạng thái của code. Nếu một file đã review bị sửa sau đó, script sẽ nhận ra.`],
   [icon.chat, `Không phải học gì`, `Không lệnh, không từ khoá. Bạn viết điều mình muốn, và quy tắc có hiệu lực trong mọi phiên Claude Code mới.`],
   [icon.light, `Rất ít thứ phải bảo trì`, `Chỉ có văn bản và hai công cụ dòng lệnh nhỏ. Không dịch vụ chạy nền, không hook, không thư viện bên thứ ba. Tài liệu dài chỉ được mở khi công việc cần.`],
   [icon.gap, `Trung thực khi còn thiếu`, `Test chưa chạy hay review thất bại sẽ hiện ngay ở trạng thái, không nằm trong ghi chú cuối trang.`],
@@ -106,6 +106,7 @@ ${cards("points", [
 <ul class="limits">
 <li><strong>Đây là hướng dẫn, không phải cưỡng chế.</strong> Claude thường làm theo, nhưng không có gì chặn một phiên không làm theo. Hãy giữ quy tắc phân quyền, sandbox và bảo vệ nhánh.</li>
 <li><strong>Nó chống nhầm lẫn, không chống giả mạo.</strong> Bằng chứng cho thấy Codex đã trả lời yêu cầu này về đoạn code này. Nó không chứng minh được Codex đã hiểu đúng.</li>
+<li><strong>Dấu vân tay không thấy hết mọi thứ.</strong> File bị Git bỏ qua không được tính. Nội dung submodule và các file có thể chứa thông tin bí mật không được đọc, chỉ được liệt kê.</li>
 <li><strong>Review tốn thời gian và hạn mức</strong> của cả hai gói thuê bao, và không có phương án tự thay thế khi một bên hết hạn mức.</li>
 <li><strong>Nó dành cho Claude Code đi cùng Codex.</strong> Các AI agent khác không được hỗ trợ.</li>
 </ul>
@@ -126,7 +127,7 @@ ${code("/plugin marketplace add openai/codex-plugin-cc\n/plugin install codex@op
 ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 <p>Lệnh này thêm một quy tắc trong <code>~/.claude/rules</code> và gói chương trình ở <code>~/dev-harness-policy</code>. Cài đặt, hook, plugin và CLAUDE.md của bạn được giữ nguyên.</p></li>
 <li><h3>Cho Codex chạy ngoài sandbox, nếu bạn bật sandbox</h3>
-<p>Khi sandbox của Claude Code đang bật, Codex không khởi động được và việc cần review sẽ kết thúc ở <code>REVIEW_PENDING</code>. Bạn có thể cho phép theo từng dự án bằng cách gộp đoạn này vào <code>.claude/settings.local.json</code>:</p>
+<p>Khi sandbox của Claude Code đang bật, Codex không khởi động được, nên việc cần review sẽ kết thúc ở <code>REVIEW_PENDING</code>, còn phần rủi ro của việc Critical sẽ không được bắt đầu. Bạn có thể cho phép theo từng dự án bằng cách gộp đoạn này vào <code>.claude/settings.local.json</code>:</p>
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
 <p>Lệnh khớp mẫu này sẽ chạy với toàn bộ quyền của bạn. Hãy đọc kỹ điều bạn chấp nhận trong <code>docs/sandbox-compatibility.md</code> (tiếng Anh) trước khi thêm.</p></li>
 <li><h3>Đưa ra yêu cầu</h3>
@@ -155,7 +156,7 @@ ${table(["Mục đích", "Lệnh"], [
 <section class="band tint" id="faq"><h2>Hỏi và đáp</h2>
 ${faq([
   ["Tôi có lấy được code không, và được dùng thế nào?", "Repo ở chế độ riêng tư, nên bạn cần được chủ repo mời. Code theo giấy phép MIT: ai nhận được một bản đều có thể dùng, sửa và chia sẻ lại, miễn là giữ kèm ghi chú bản quyền và nội dung giấy phép."],
-  ["Tôi có cần cả tài khoản Claude lẫn Codex không?", "Để dùng trọn quy trình thì cần cả hai. Nếu không có Codex, việc ở chế độ Simple vẫn chạy bình thường, còn việc cần review sẽ kết thúc ở <code>REVIEW_PENDING</code>."],
+  ["Tôi có cần cả tài khoản Claude lẫn Codex không?", "Để dùng trọn quy trình thì cần cả hai. Nếu không có Codex, việc ở chế độ Simple vẫn chạy bình thường. Việc Standard và những phần đảo ngược được của việc Complex vẫn được làm xong và kết thúc ở <code>REVIEW_PENDING</code>. Với việc Critical, Claude chỉ tìm hiểu và chuẩn bị, rồi báo <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>."],
   ["Nó có làm chậm các việc nhỏ không?", "Hầu như không. Việc ở chế độ Simple chỉ gồm sửa, một kiểm tra đúng chỗ và báo cáo. Câu hỏi thông thường thì nhận câu trả lời thông thường."],
   ["Sao không để Claude tự review code của mình?", "Claude vẫn tự kiểm tra. Nhưng người review có cùng giả định với người viết thường bỏ sót cùng một chỗ. Một mô hình khác không phải là bảo đảm, chỉ là một góc nhìn độc lập hơn."],
   ["Nếu Claude và Codex bất đồng thì sao?", "Claude đối chiếu phát hiện đó với code. Nếu đúng thì sửa. Nếu sai thì bác bỏ và đưa ra bằng chứng. Phát hiện nghiêm trọng chưa giải quyết được sẽ giữ trạng thái ở <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>."],

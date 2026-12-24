@@ -8,9 +8,9 @@ export const REPO = "https://github.com/hoanghadu/dev-harness";
 export const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const code = (text) => `<pre tabindex="0"><code>${escape(text)}</code></pre>`;
 export const link = (href, text) => `<a href="${href}">${text}</a>`;
-// On a phone every row becomes a block, and each cell shows its column title.
-export const table = (head, rows) => `<div class="table"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${
-  rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td data-l="${escape(head[i])}">${c}</td>` : `<th scope="row">${c}</th>`)).join("")}</tr>`).join("")}</tbody></table></div>`;
+// On a phone every row becomes a block, and each cell shows its column title. The roles keep it a table for screen readers.
+export const table = (head, rows) => `<div class="table"><table role="table"><thead role="rowgroup"><tr role="row">${head.map((h) => `<th scope="col" role="columnheader">${h}</th>`).join("")}</tr></thead><tbody role="rowgroup">${
+  rows.map((r) => `<tr role="row">${r.map((c, i) => (i ? `<td role="cell" data-l="${escape(head[i])}">${c}</td>` : `<th scope="row" role="rowheader">${c}</th>`)).join("")}</tr>`).join("")}</tbody></table></div>`;
 // Too wide for a phone, so it scrolls sideways by itself and keeps the names in view.
 export const matrix = (label, head, rows) => `<div class="table matrix" tabindex="0" role="region" aria-label="${escape(label)}"><table><caption>${label}</caption><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${
   rows.map(([name, ...cells]) => `<tr><th scope="row">${name}</th>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;

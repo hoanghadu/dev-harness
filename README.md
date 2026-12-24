@@ -1,4 +1,4 @@
-# DevHarness Policy 1.0.7
+# DevHarness Policy 1.0.8
 
 **Claude Code does the work. Codex checks it. You decide what matters.**
 
@@ -13,7 +13,7 @@ It is text plus two small command-line helpers. Nothing runs in the background, 
 An agent that reviews its own work tends to miss its own mistakes, and "done" can hide a test that never ran. DevHarness adds three things:
 
 - **A process that fits the risk.** A typo gets an edit and a check. A change to the database schema gets a plan that Codex critiques before the first edit.
-- **A review with evidence.** A script ties each review to one request and one exact state of the code. If the code changes afterwards, the review no longer counts.
+- **A review with evidence.** A script ties each review to one request and one exact state of the code. If a reviewed file changes afterwards, the review no longer counts. [Limitations](LIMITATIONS.md) lists what this cannot see, such as files ignored by Git.
 - **A status you can rely on.** `DONE` requires that every required check ran and passed. Otherwise Claude says what is missing.
 
 | Mode | Typical work | What is added |
@@ -54,7 +54,7 @@ To turn it off in one project only, add this to the project's `.claude/settings.
 
 ## Codex and Claude's sandbox
 
-With Claude Code's sandbox on, Codex needs one exception that only you can add. Without it, work that needs a review ends as `REVIEW_PENDING`. The line to add, and what it means, is in [docs/sandbox-compatibility.md](docs/sandbox-compatibility.md). Other problems: [docs/troubleshooting.md](docs/troubleshooting.md).
+With Claude Code's sandbox on, Codex needs one exception that only you can add. Without it, work that needs a review ends as `REVIEW_PENDING`, and the risky part of Critical work is not started. The line to add, and what it means, is in [docs/sandbox-compatibility.md](docs/sandbox-compatibility.md). Other problems: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Per project
 
@@ -63,3 +63,7 @@ Optional: copy the parts you need from [templates/project-guardrails.md](templat
 ## Tiếng Việt
 
 DevHarness Policy là bộ quy tắc giúp Claude Code làm trọn một công việc lập trình, với Codex review độc lập. Quy trình nặng hay nhẹ tuỳ theo rủi ro, mỗi review được gắn với đúng phiên bản code, và báo cáo cuối nói rõ còn thiếu gì. Bạn chỉ quyết định về sản phẩm và những việc rủi ro. Giới thiệu, so sánh, hướng dẫn và hỏi đáp bằng tiếng Việt: [hoanghadu.github.io/dev-harness/vi](https://hoanghadu.github.io/dev-harness/vi/).
+
+## Licence
+
+MIT License. Copyright (c) 2026 Henry Hoang.

@@ -95,7 +95,7 @@ ${table(["Tool", "What it is", "How work gets reviewed", "Choose it when"], [
 
 <section class="band tint" id="different"><h2>What makes it different</h2>
 ${cards("points", [
-  [icon.print, `Evidence, not assurances`, `A review by a second model is available elsewhere. Here the review is also tied to one request and one exact state of the code. Change a line afterwards and the script notices.`],
+  [icon.print, `Evidence, not assurances`, `A review by a second model is available elsewhere. Here the review is also tied to one request and one exact state of the code. Change a reviewed file afterwards and the script notices.`],
   [icon.chat, `Nothing to learn`, `No command, no keyword. You write what you want, and the rules apply in every new Claude Code session.`],
   [icon.light, `Very little to maintain`, `Text and two command-line helpers. No background service, no hooks, no third-party packages. Longer guides are opened only when a task needs them.`],
   [icon.gap, `Honest when something is missing`, `A test that did not run or a review that failed shows up in the status instead of a footnote.`],
@@ -106,6 +106,7 @@ ${cards("points", [
 <ul class="limits">
 <li><strong>It instructs, it does not enforce.</strong> Claude usually follows the rules, but nothing stops a session that does not. Keep permission rules, the sandbox and branch protection.</li>
 <li><strong>It guards against mix-ups, not forgery.</strong> The evidence shows that Codex answered this request about this code. It cannot prove that Codex understood it.</li>
+<li><strong>The fingerprint does not see everything.</strong> Files ignored by Git are left out. Submodule contents and files that may hold secrets are not read, only listed.</li>
 <li><strong>Review costs time and usage</strong> on both subscriptions, and there is no automatic replacement if one runs out.</li>
 <li><strong>It is made for Claude Code with Codex.</strong> Other agents are not supported.</li>
 </ul>
@@ -126,7 +127,7 @@ ${code("/plugin marketplace add openai/codex-plugin-cc\n/plugin install codex@op
 ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 <p>This adds one rule in <code>~/.claude/rules</code> and the package in <code>~/dev-harness-policy</code>. Your settings, hooks, plugins and CLAUDE.md stay as they are.</p></li>
 <li><h3>Let Codex out of the sandbox, if you use it</h3>
-<p>With Claude Code's sandbox on, Codex cannot start, and work that needs a review ends as <code>REVIEW_PENDING</code>. You can allow it per project by merging this into <code>.claude/settings.local.json</code>:</p>
+<p>With Claude Code's sandbox on, Codex cannot start, so work that needs a review ends as <code>REVIEW_PENDING</code>, and the risky part of Critical work is not started. You can allow it per project by merging this into <code>.claude/settings.local.json</code>:</p>
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
 <p>The matching command then runs with your full access. Read what you accept with it in <code>docs/sandbox-compatibility.md</code> before you add the line.</p></li>
 <li><h3>Ask for something</h3>
@@ -155,7 +156,7 @@ ${table(["Goal", "Command"], [
 <section class="band tint" id="faq"><h2>Questions and answers</h2>
 ${faq([
   ["Can I get the code, and what may I do with it?", "The repository is private, so you need an invitation from its owner. The code is under the MIT License: whoever receives a copy may use, change and share it, as long as the copyright and licence text stay with it."],
-  ["Do I need both a Claude and a Codex subscription?", "You need access to both for the full workflow. Without Codex, Simple tasks work normally, and anything that needs a review ends as <code>REVIEW_PENDING</code>."],
+  ["Do I need both a Claude and a Codex subscription?", "You need access to both for the full workflow. Without Codex, Simple tasks work normally. Standard work and the reversible parts of Complex work are finished and end as <code>REVIEW_PENDING</code>. For Critical work, Claude only investigates and prepares, then reports <code>BLOCKED</code> or <code>NEEDS_DECISION</code>."],
   ["Does it slow down small tasks?", "Hardly. A Simple task gets an edit, a targeted check and a report. Plain questions get a plain answer."],
   ["Why not let Claude review its own code?", "It does check its own work. But a reviewer that shares the author's assumptions tends to miss the same things. A different model is no guarantee, only a more independent look."],
   ["What if Claude and Codex disagree?", "Claude tests the finding against the code. If it is real, it gets fixed. If it is wrong, Claude rejects it and shows the evidence. Serious findings that nobody could settle keep the status at <code>BLOCKED</code> or <code>NEEDS_DECISION</code>."],

@@ -1,4 +1,4 @@
-<!-- DEVHARNESS-POLICY v1.0.7: managed copy of ~/dev-harness-policy/rules/development.md. Edit the source and reinstall, or remove with ~/dev-harness-policy/scripts/install.sh remove -->
+<!-- DEVHARNESS-POLICY v1.0.8: managed copy of ~/dev-harness-policy/rules/development.md. Edit the source and reinstall, or remove with ~/dev-harness-policy/scripts/install.sh remove -->
 # Development policy
 
 Use this when a request would change code, configuration, tests or project docs, or asks for a technical design. Skip it for questions, explanations and other conversation.

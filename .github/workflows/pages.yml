@@ -18,8 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Fails if the site was not updated for the version in VERSION.
+      # Fails if the site was not updated for the version in VERSION. Pull requests get this check too, but publish nothing.
       - run: node site/build.mjs
+      - run: node site/test.mjs
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
