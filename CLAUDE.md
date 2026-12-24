@@ -4,7 +4,7 @@ This repository is the package (root, `docs/`, `rules/`, `scripts/`, `templates/
 
 ## Preparing a release
 
-The owner requires that every release updates the documentation, the website and GitHub Releases together. A changed package file means a new version, never the same version with other contents. Everything below goes into one release commit, together with the code. If the work took several commits, join them after the last review and before the push (`git reset --soft origin/main`, then commit), and check with `git diff` that the files are still the reviewed ones:
+The owner requires that every release updates the documentation, the website and GitHub Releases together. A changed package file means a new version, never the same version with other contents. Everything below goes into one release commit, together with the code. If the work took several commits, join them after the last review and before the push: note the reviewed commit (`git rev-parse HEAD`), run `git reset --soft origin/main`, commit, and push only if `git diff --exit-code REVIEWED_COMMIT HEAD` finds no difference:
 
 1. Set the version in `VERSION`, the first line of `README.md`, the first two lines of `rules/development.md`, and "the X release folder" in `docs/rollback.md`.
 2. Add the entry at the top of `CHANGELOG.md`, and the same version and date with notes in English and Vietnamese at the top of `site/releases.json`. Its `changelog` value ties the notes to the entry; the build prints the right one.
