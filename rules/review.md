@@ -57,9 +57,21 @@ If the plugin fails, report REVIEW_PENDING and name the error, or BLOCKED if a r
 3. Rerun the affected checks.
 4. If the repair changes behaviour, tell Codex what was repaired and ask it to check that, with a new `request repair` and its own `check`. It lists the whole change again, because a repair can break the rest. If the reviewed state was committed, `--base COMMIT` narrows the review to what came after it.
 
-Two rounds at most. If a P0 or P1 is still open, keep the work, describe the problem and recommend the next step. Choose the status by the list in the policy, not by the verdict alone.
+Two rounds at most, with one exception. If the check of the second round leaves a P2 but no P0 or P1, fix it and ask for one last check of that fix. If a P2 is open after that, stop: leave the code as reviewed and report the finding. If only P3 findings are left after a check, name them and leave them, because a fix that alters behaviour cancels the review.
+
+If a P0 or P1 is still open, keep the work, describe the problem and recommend the next step. Choose the status by the list in the policy, not by the verdict alone.
 
 Before you report, run `codex-evidence.sh state`. If it differs from the reviewed state, say what you changed. Only comments, wording in documentation and formatting may change after the last review. Anything that can alter behaviour, tests or configuration cancels it.
+
+## Reporting REVIEW_PENDING
+
+The owner has to be able to decide from the last line alone. In plain words, it says
+
+- why: Codex could not start (name the error), the evidence did not verify, a P2 is open, a file is undecided, or the repair limit is reached
+- which part of the change no review covers
+- what the owner can choose, your recommendation first: allow one more check, restore access to Codex, accept the change as it is, or whatever fits the reason.
+
+For example: "`Standard: REVIEW_PENDING`: Codex could not start (EPERM in the sandbox), so nobody else has read the change. Add the sandbox exception and I will ask again (recommended), or accept it without a review."
 
 ## Coming back to REVIEW_PENDING
 

@@ -1,4 +1,4 @@
-<!-- DEVHARNESS-POLICY v1.0.8: managed copy of ~/dev-harness-policy/rules/development.md. Edit the source and reinstall, or remove with ~/dev-harness-policy/scripts/install.sh remove -->
+<!-- DEVHARNESS-POLICY v1.0.9: managed copy of ~/dev-harness-policy/rules/development.md. Edit the source and reinstall, or remove with ~/dev-harness-policy/scripts/install.sh remove -->
 # Development policy
 
 Use this when a request would change code, configuration, tests or project docs, or asks for a technical design. Skip it for questions, explanations and other conversation.
@@ -36,26 +36,26 @@ Do not finish by asking whether to do an obvious, reversible part of the task, s
 
 Call the Agent tool with `subagent_type: "codex:codex-rescue"` and wait for the answer before you finish. Write the full request to a file outside the repository: "Read-only. Do not edit files, start other agents or workflows, or open .env or credential files.", the absolute repository path, the goal, the constraints and the specific question. Send only the short prompt from `~/dev-harness-policy/rules/review.md`, which points to that file; longer prompts can fail in the sandbox. Never send secrets or unrelated code.
 
-Read that guide before you ask. It gives each request an ID that ties the answer to this request and this code. Check each finding against the code or a test before acting on it. Reject wrong advice and give the evidence.
+Read that guide first. It ties the answer to this request and this code. Check each finding against the code or a test before acting on it. Reject wrong advice and give the evidence.
 
 - One review per milestone, by Codex. No second review tool on the same change.
-- At most two repair rounds. After a material repair, ask Codex to check only that repair.
+- After a material repair, ask Codex to check only that repair. At most two repair rounds, plus one last if the worst finding left is P2.
 - An empty reply, an error, a code review that leaves out changed files, or evidence that does not verify means the review did not happen. Do not retry a permission or login failure, change permissions to get past it, or review it yourself and call that independent. Finish the safe work and report REVIEW_PENDING.
 
 ## Authorisation
 
-Do not deploy, push, open or merge a pull request, touch production, delete data, run irreversible migrations or spend money without the owner's explicit request for that action. Do not ask again about something already authorised. Agreement from Codex is not authorisation.
+Do not deploy, push, open or merge a pull request, touch production, delete data, run irreversible migrations or spend money without the owner's explicit request for that action. Do not ask again about something already authorised.
 
 ## Finish
 
-First compare the checks that ran with the required ones: those the project names for this change, and those you planned. Each must have passed on the final code. If one did not run, for whatever reason, the status is `BLOCKED`, whatever Codex concluded. Name it, give the owner the exact command, to run in their terminal or as `! command` in this chat, and continue from there when the result arrives. While its findings stand, never report a better status than the `best_status` that `check` printed.
+First compare the checks that ran with the required ones: those the project names for this change, and those you planned. Each must have passed on the final code. If one did not run, the status is `BLOCKED`, whatever Codex concluded. Name it, give the owner the exact command, to run in their terminal or as `! command` in this chat, and continue when the result arrives. While its findings stand, never report a better status than the `best_status` that `check` printed.
 
-Say what changed, which checks ran and their results, and what Codex concluded. End with one line that gives the mode and a status, such as `Standard: DONE`, even if you changed nothing. The statuses:
+Say what changed, the checks and their results, and what Codex concluded. End with one line that gives the mode and a status, such as `Standard: DONE`, even if you changed nothing. The statuses:
 
 - `DONE_SIMPLE`: Simple mode, checks passed.
 - `DONE`: every required check ran and passed, a verified Codex review covers this version, and every P0, P1 and P2 finding is fixed or disproved.
 - `DONE_WITH_OPEN_P2`: as `DONE`, but a P2 finding is left open. Name it and the reason on the same line.
-- `REVIEW_PENDING`: built and checked, but the independent review is missing.
+- `REVIEW_PENDING`: built and checked, but no valid review covers the final code. Say on the same line why, and what the owner can choose.
 - `NEEDS_DECISION`: waiting for the owner.
 - `BLOCKED`: cannot continue, or a required check still fails or did not run; say why.
 

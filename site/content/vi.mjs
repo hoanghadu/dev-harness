@@ -36,7 +36,7 @@ ${cards("roles", [
 <h3>Bốn chế độ, chọn theo rủi ro</h3>
 <p>Việc chọn dựa trên bản chất của thay đổi, không dựa trên độ lớn. Nếu khớp nhiều dòng, dòng cao nhất được áp dụng.</p>
 ${map({ caption: "Các bước một công việc đi qua, theo mức rủi ro", step: "Bước", modes: ["Simple", "Standard", "Complex", "Critical"], yes: "Có", no: "Không",
-    steps: ["Đọc yêu cầu, chọn chế độ", "Đánh giá rủi ro, chuẩn bị đường lui", "Codex phản biện kế hoạch", "Bạn cho phép bước rủi ro", "Viết thay đổi", "Chạy các kiểm tra của dự án", "Codex review code", "Sửa lỗi, tối đa hai vòng", "Báo cáo với một trạng thái rõ ràng"] })}
+    steps: ["Đọc yêu cầu, chọn chế độ", "Đánh giá rủi ro, chuẩn bị đường lui", "Codex phản biện kế hoạch", "Bạn cho phép bước rủi ro", "Viết thay đổi", "Chạy các kiểm tra của dự án", "Codex review code", "Sửa và kiểm tra lại, có giới hạn", "Báo cáo với một trạng thái rõ ràng"] })}
 ${table(["Chế độ", "Công việc điển hình", "Có thêm gì"], [
   [`<span class="mode m0">Simple</span>`, "Lỗi chính tả, chỉnh giao diện nhỏ, lỗi có nguyên nhân rõ ràng", "Một kiểm tra đúng chỗ. Không cần Codex hay file kế hoạch"],
   [`<span class="mode m1">Standard</span>`, "Tính năng, endpoint, sửa lỗi qua nhiều file, trong khuôn khổ dữ liệu và quyền truy cập sẵn có", "Test và một lần review code độc lập"],
@@ -57,7 +57,7 @@ ${table(["Trạng thái", "Ý nghĩa", "Bạn cần làm gì"], [
   [status("ok", "DONE_SIMPLE"), "Việc ở chế độ Simple, các kiểm tra đã đạt", "Không cần làm gì"],
   [status("ok", "DONE"), "Mọi kiểm tra bắt buộc đã đạt, có review được xác minh cho đúng phiên bản này, và các phát hiện nghiêm trọng đã được giải quyết", "Không cần làm gì"],
   [status("part", "DONE_WITH_OPEN_P2"), "Như trên, nhưng còn để lại một lỗi có phạm vi hạn chế và được nêu rõ", "Quyết định có chấp nhận lỗi đó không"],
-  [status("wait", "REVIEW_PENDING"), "Đã viết và kiểm tra xong, nhưng thiếu review độc lập", "Khôi phục kết nối với Codex, hoặc tự review"],
+  [status("wait", "REVIEW_PENDING"), "Đã viết và kiểm tra xong, nhưng chưa có review hợp lệ cho code cuối cùng. Dòng báo cáo nói rõ vì sao", "Chọn một trong các hướng Claude nêu ra, chẳng hạn cho kiểm tra thêm một lần"],
   [status("ask", "NEEDS_DECISION"), "Đang chờ một quyết định mà chỉ bạn đưa ra được", "Trả lời câu hỏi"],
   [status("stop", "BLOCKED"), "Claude không thể tiếp tục, hoặc một kiểm tra bắt buộc bị lỗi hay chưa chạy", "Chạy lệnh Claude nêu ra, hoặc gỡ vướng mắc"],
 ])}
@@ -165,6 +165,7 @@ ${faq([
   ["Nó có chạy với editor và ngôn ngữ tôi dùng không?", "Có. Nó hoạt động trong mọi phiên Claude Code, bất kể terminal, editor hay ngôn ngữ lập trình."],
   ["Tắt cho riêng một dự án được không?", `Được. Thêm <code>{ "claudeMdExcludes": ["/Users/YOU/.claude/rules/dev-harness-policy.md"] }</code> vào <code>.claude/settings.local.json</code> của dự án đó.`],
   ["Tôi có thể sửa quy tắc không?", "Có. Khi cập nhật, file bạn đã sửa sẽ bị thay, nhưng được sao lưu trước và có thông báo. Với quy tắc riêng của dự án, hãy dùng CLAUDE.md của dự án, nơi bản cập nhật không bao giờ đụng tới."],
+  ["Vì sao báo REVIEW_PENDING khi mọi kiểm tra đã đạt?", "Vì chưa có review hợp lệ cho code cuối cùng. Có thể Codex không khởi động được, hoặc đã chạm giới hạn số vòng sửa. Claude nêu lý do, phần chưa ai review và các lựa chọn của bạn ngay trên dòng đó. Giới hạn là hai vòng sửa, cộng một lần kiểm tra cuối nếu chỉ còn lỗi có phạm vi hạn chế. Không có giới hạn, hai mô hình AI có thể sửa lẫn nhau mãi và bạn là người trả chi phí."],
   ["Vì sao báo BLOCKED khi code có vẻ đã xong?", "Thường là do một kiểm tra bắt buộc không chạy được, hay gặp nhất là test trình duyệt cần mở cổng cục bộ. Claude sẽ nêu đúng lệnh cần chạy. Bạn tự chạy lệnh đó, rồi Claude làm tiếp từ kết quả."],
 ])}
 </section>`,

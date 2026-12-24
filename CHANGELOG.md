@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.9 (2026-12-25)
+
+After a release whose last small repair stayed unreviewed because the limit was reached, and whose report did not say so:
+
+- If the check of the second repair round leaves a P2 but nothing worse, Claude fixes it and asks Codex for one last check. After that it stops.
+- If only P3 findings are left after a check, Claude names them and does not start another round.
+- A `REVIEW_PENDING` line says why the review is missing, what it does not cover and what the owner can choose.
+
 ## 1.0.8 (2026-12-25)
 
 Documentation only. The rules and scripts work as in 1.0.6:
