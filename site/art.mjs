@@ -52,5 +52,8 @@ export const icon = {
 const lamp = { ok: '<path d="m7.500 12.500 3 3 6-7"/>', part: '<path d="m6 12.500 3 3 5-6M17.500 15.500v.1"/>', wait: '<path d="M12 7.500V12l3 2"/>', ask: '<path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.400M12 16.500v.1"/>', stop: '<path d="M7.500 12h9"/>' };
 export const status = (kind, name) => `<span class="status ${kind}">${svg(24, 24, `<circle cx="12" cy="12" r="11" fill="currentColor"/><g stroke="var(--bg)" stroke-width="2.400">${lamp[kind]}</g>`, 'class="icon" aria-hidden="true"')}<code>${name}</code></span>`;
 
+// Severity of a finding: P0 fills all four bars, P3 only one.
+export const severity = (n) => `<span class="status p${n}">${svg(24, 24, [0, 1, 2, 3].map((i) => `<rect x="${2 + i * 5.5}" y="${15 - i * 4}" width="4" height="${7 + i * 4}" rx="1" fill="${i < 4 - n ? "currentColor" : "var(--line)"}"/>`).join(""), 'class="icon" aria-hidden="true"')}<code>P${n}</code></span>`;
+
 // Full, half and empty stops for the comparison.
 export const mark = (n, words) => `<span class="mark">${svg(24, 24, n ? `<circle cx="12" cy="12" r="8.500" stroke="var(--track)" stroke-width="3"${n === 2 ? ' fill="var(--track)"' : ""}/>${n === 1 ? '<path d="M12 4a8 8 0 0 1 0 16z" fill="var(--track)"/>' : ""}` : '<path d="M8 12h8" stroke="var(--soft)" stroke-width="2"/>')}<i>${words[n]}</i></span>`;

@@ -1,5 +1,5 @@
 import { REPO, cards, code, faq, link, map, matrix, route, table } from "../layout.mjs";
-import { icon, mark, status, why } from "../art.mjs";
+import { icon, mark, severity, status, why } from "../art.mjs";
 
 const words = ["Không nêu là trọng tâm", "Một phần hoặc khi cần", "Trọng tâm"];
 
@@ -61,8 +61,26 @@ ${table(["Trạng thái", "Ý nghĩa", "Bạn cần làm gì"], [
   [status("ask", "NEEDS_DECISION"), "Đang chờ một quyết định mà chỉ bạn đưa ra được", "Trả lời câu hỏi"],
   [status("stop", "BLOCKED"), "Claude không thể tiếp tục, hoặc một kiểm tra bắt buộc bị lỗi hay chưa chạy", "Chạy lệnh Claude nêu ra, hoặc gỡ vướng mắc"],
 ])}
+<h3>Một phát hiện nghiêm trọng tới đâu: P0 đến P3</h3>
+<p>Codex xếp mức cho từng vấn đề tìm thấy. Mức này quyết định Claude có được báo là đã xong hay không. Các ví dụ đều thuộc cùng một yêu cầu: “Cho admin lọc người dùng theo ngày đăng ký.”</p>
+${table(["Mức", "Ý nghĩa", "Ví dụ", "Ảnh hưởng tới trạng thái"], [
+  [severity(0), "Mất dữ liệu, lỗ hổng bảo mật nặng, hoặc hướng làm sai từ gốc", "Mở bộ lọc thì người dùng nằm ngoài khoảng ngày bị xoá", "Không bao giờ được coi là xong: <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>"],
+  [severity(1), "Chức năng chính sai, một phần quan trọng bị hỏng, hoặc có vấn đề bảo mật đáng kể", "Danh sách hiện cả người dùng của công ty khác", "Không bao giờ được coi là xong: <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>"],
+  [severity(2), "Lỗi có thật nhưng ảnh hưởng hạn chế, hoặc thiếu một test quan trọng", "Thiếu những người đăng ký vào ngày cuối", "Phải sửa hoặc chứng minh là sai thì mới được <code>DONE</code>. Nếu không thì là <code>REVIEW_PENDING</code>, hoặc <code>DONE_WITH_OPEN_P2</code> khi chủ động để lại và nêu lý do"],
+  [severity(3), "Lỗi nhỏ", "Hai biến có tên dễ nhầm", "Không cản trở <code>DONE</code>"],
+])}
+<p>Claude luôn đối chiếu từng phát hiện với code trước. Phát hiện đã được chứng minh là sai thì không còn tính. Ý tưởng tuỳ chọn được ghi là gợi ý và không có mức.</p>
+<h3>Kết luận của Codex</h3>
+<p>Mỗi review còn kết thúc bằng một kết luận. Kết luận không bao giờ lấn át các phát hiện: <code>PASS</code> mà còn một P1 thì vẫn chưa xong.</p>
+${table(["Kết luận", "Ý nghĩa"], [
+  ["<code>PASS</code>", "Không còn gì phải sửa"],
+  ["<code>PASS_WITH_MINOR_NOTES</code>", "Chỉ có phát hiện mức P3"],
+  ["<code>CHANGES_REQUIRED</code>", "Thay đổi này gây ra lỗi P1 hoặc P2 cần sửa"],
+  ["<code>BLOCK</code>", "Có lỗi P0, hoặc bản thân hướng làm đã sai"],
+  ["<code>INCONCLUSIVE</code>", "Codex không xem được thay đổi, nên review chưa giải quyết được gì"],
+])}
 <h3>Một báo cáo trông ra sao</h3>
-<figure class="report"><figcaption>Ví dụ</figcaption><p class="ask"><b>Bạn</b>Cho admin lọc người dùng theo ngày đăng ký.</p><div><b>Claude</b><dl><dt>Thay đổi</dt><dd>Thêm ngày bắt đầu và ngày kết thúc phía trên danh sách người dùng. Kết quả tính cả ngày kết thúc.</dd><dt>Kiểm tra</dt><dd>Unit test, kiểm tra kiểu và test trình duyệt đều đạt.</dd><dt>Codex</dt><dd>Một lỗi có phạm vi hạn chế: thiếu người đăng ký vào ngày cuối. Đã sửa, có thêm test, và phần sửa đã được review.</dd></dl><p class="end">Standard: ${status("ok", "DONE")}</p></div></figure>
+<figure class="report"><figcaption>Ví dụ</figcaption><p class="ask"><b>Bạn</b>Cho admin lọc người dùng theo ngày đăng ký.</p><div><b>Claude</b><dl><dt>Thay đổi</dt><dd>Thêm ngày bắt đầu và ngày kết thúc phía trên danh sách người dùng. Kết quả tính cả ngày kết thúc.</dd><dt>Kiểm tra</dt><dd>Unit test, kiểm tra kiểu và test trình duyệt đều đạt.</dd><dt>Codex</dt><dd>Một lỗi P2: thiếu người đăng ký vào ngày cuối. Đã sửa, có thêm test, và phần sửa đã được review.</dd></dl><p class="end">Standard: ${status("ok", "DONE")}</p></div></figure>
 </section>
 
 <section class="band" id="compare"><h2>So sánh với các công cụ tương tự</h2>

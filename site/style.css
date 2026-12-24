@@ -75,7 +75,7 @@ header nav{display:flex;gap:22px;overflow-x:auto;flex:1;scrollbar-width:none}hea
 .table tbody tr+tr>*{border-top:1px solid var(--line)}
 .table tbody tr{transition:background .2s}.table tbody tr:hover{background:light-dark(#f7faf0,#12241f)}
 .status{display:inline-flex;align-items:center;gap:10px;color:var(--ok)}.status code{color:var(--ink);font-weight:600;overflow-wrap:normal}
-.status.part{color:var(--part)}.status.wait{color:var(--wait)}.status.ask{color:var(--ask)}.status.stop{color:var(--halt)}
+.status.part{color:var(--part)}.status.wait{color:var(--wait)}.status.ask{color:var(--ask)}.status:is(.stop,.p0,.p1){color:var(--halt)}.status.p2{color:var(--wait)}.status.p3{color:var(--soft)}
 .matrix{overflow-x:auto}.matrix table{min-width:820px}
 .matrix caption{text-align:left;padding:16px 20px;font-weight:700}
 .matrix td,.matrix thead th+th{text-align:center;vertical-align:middle;padding-inline:10px}.matrix tbody th{vertical-align:middle;white-space:nowrap}
