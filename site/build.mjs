@@ -48,5 +48,5 @@ for (const { page, html } of pages) {
   const dir = path.join(OUT, page.dir); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "index.html"), html);
 }
-fs.copyFileSync(path.join(SITE, "style.css"), path.join(OUT, "style.css"));
+for (const file of ["style.css", "social.png"]) fs.copyFileSync(path.join(SITE, file), path.join(OUT, file));
 console.log(`Built version ${version} in ${pages.length} languages: ${OUT}`);
