@@ -66,10 +66,13 @@ After installing, compare it with \`sh ~/dev-harness-policy/scripts/install.sh v
 const found = JSON.parse(run("gh", ["release", "list", "--limit", "1000", "--json", "tagName,isDraft"])), existing = new Set(found.map((r) => r.tagName));
 const draft = found.find((r) => r.isDraft && versions.some((v) => r.tagName === `v${v.version}`));
 if (draft) stop(`${draft.tagName} exists only as a draft that nobody else can see. Delete the draft, then run this again.`);
+// GitHub refuses (403) to let a workflow's token tag a commit whose workflow files differ from those on main. The owner can push such a tag.
+const blocked = versions.filter((v) => !existing.has(`v${v.version}`) && !tags.has(`v${v.version}`) && git("diff", "--name-only", v.commit, "HEAD", "--", ".github/workflows")).reverse();
+if (blocked.length) stop(`GitHub does not let this workflow tag older commits with other workflow files. The owner has to push these tags, then rerun the newest run:\n${blocked.map((v) => `git tag v${v.version} ${v.commit}`).join("\n")}\ngit push origin ${blocked.map((v) => `v${v.version}`).join(" ")}`);
 const plain = (s) => s.replace(/\r/g, "").trim();
 for (const v of versions.reverse()) {
   const tag = `v${v.version}`, text = notes(v), latest = v === versions.at(-1);
-  if (!existing.has(tag)) { run("gh", ["release", "create", tag, "--target", v.commit, "--title", `DevHarness Policy ${v.version}`, `--latest=${latest}`, "--notes-file", "-"], text); console.log(`created ${tag}`); }
+  if (!existing.has(tag)) { run("gh", ["release", "create", tag, ...(tags.has(tag) ? ["--verify-tag"] : ["--target", v.commit]), "--title", `DevHarness Policy ${v.version}`, `--latest=${latest}`, "--notes-file", "-"], text); console.log(`created ${tag}`); }
   else if (plain(JSON.parse(run("gh", ["release", "view", tag, "--json", "body"])).body) !== plain(text)) { run("gh", ["release", "edit", tag, "--notes-file", "-"], text); console.log(`corrected the notes of ${tag}`); }
   else console.log(`${tag} is up to date`);
 }

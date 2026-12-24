@@ -16,7 +16,7 @@ if (what === "list") console.log(JSON.stringify(Object.entries(all).map(([tagNam
 else if (what === "view") console.log(JSON.stringify({ body: all[tag].body }));
 else {
   const body = fs.readFileSync(0, "utf8");
-  if (what === "create") all[tag] = { target: after("--target"), latest: rest.includes("--latest=true"), body }; else all[tag].body = body;
+  if (what === "create") all[tag] = { target: rest.includes("--target") ? after("--target") : "existing tag", latest: rest.includes("--latest=true"), body }; else all[tag].body = body;
   fs.writeFileSync(db, JSON.stringify(all));
 }
 `, { mode: 0o755 });
@@ -71,6 +71,14 @@ commit(["1.0.3", "1.0.2", "1.0.1", "1.0.0"], "f");
 for (const mode of ["check", "publish"]) refused(mode, /Version 1\.0\.2 at [0-9a-f]{7}: SHA256SUMS has a line in another form/);
 git("reset", "-q", "--hard", tip);
 console.log("PASS  a damaged version below the newest one stops everything");
+
+fs.mkdirSync(path.join(repo, ".github/workflows"), { recursive: true }); write(".github/workflows/x.yml", "old");
+const older = commit(["1.0.2", "1.0.1", "1.0.0"], "e"); write(".github/workflows/x.yml", "new"); const newer = commit(["1.0.3", "1.0.2", "1.0.1", "1.0.0"], "f");
+refused("publish", new RegExp(`git tag v1\\.0\\.2 ${older}\ngit push origin v1\\.0\\.2\n`));
+git("tag", "v1.0.2", older); r = release("publish"); assert.equal(r.status, 0, r.stderr);
+assert.equal(releases()["v1.0.2"].target, "existing tag"); assert.equal(releases()["v1.0.3"].target, newer);
+fs.writeFileSync(db, kept); git("tag", "-d", "v1.0.2"); git("reset", "-q", "--hard", tip);
+console.log("PASS  asks for a tag that GitHub does not let the workflow create, and then uses it");
 
 commit(["1.0.1", "1.0.0"], "d"); const before = fs.readFileSync(db, "utf8");
 for (const mode of ["check", "publish"]) { r = release(mode); assert.equal(r.status, 1); assert.match(r.stderr, /1\.0\.1 is already released with other package files/); }

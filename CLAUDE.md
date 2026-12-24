@@ -20,7 +20,7 @@ A version is out only when the owner has pushed it. Until then the website and G
 2. `.github/release.mjs` creates the GitHub Release and tag `vX.Y.Z` from the changelog entry, the Vietnamese notes and the release id. It also adds releases missing for earlier versions in the Git history, and corrects notes that differ. Never create or edit a release by hand, not even as a draft: change `CHANGELOG.md` or `site/releases.json`.
 3. It publishes the website and checks that both live pages show the version.
 
-Then confirm the result: `gh run list --limit 1`, `gh release list --limit 3`, and both live pages. If the repository's description or topics no longer fit, tell the owner. Versions before 1.0.7 have no LICENSE file and get no release. To repeat a failed run, rerun the newest one: an older run stops, because main has moved on.
+Then confirm the result: `gh run list --limit 1`, `gh release list --limit 3`, and both live pages. If the repository's description or topics no longer fit, tell the owner. Versions before 1.0.7 have no LICENSE file and get no release. If one push contains an older version whose workflow files differ from those on `main`, GitHub refuses to let the workflow tag it. The run then stops and prints the tag commands for the owner; pushing each version on its own avoids this. To repeat a failed run, rerun the newest one: an older run stops, because main has moved on.
 
 ## Checks
 
