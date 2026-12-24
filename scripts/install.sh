@@ -170,7 +170,17 @@ do_install() {
 }
 
 # ---- update: nothing downloaded is run before all of it matches the release id in the published release
-fetch() { curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 60 -o "$2" "https://$1"; }
+fetch() { curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 60 -D "$work/head" -o "$2" "https://$1"; }
+header() { # NAME, or ":status" for the code in the first line, which no header can be called: its value in the last answer
+  [ ! -r "$work/head" ] || tr -d '\r' < "$work/head" | awk -v n="$1" '/^HTTP\// { split($0, a, " "); v = n == ":status" ? a[2] : ""; next } (i = index($0, ":")) && tolower(substr($0, 1, i - 1)) == n { v = substr($0, i + 1); gsub(/^[ \t]+|[ \t]+$/, "", v) } END { print v }'
+}
+no_answer() { # GitHub counts the requests of everyone behind one address, so the limit can be reached without any fault of the user
+  case "$(header :status) $(header x-ratelimit-remaining)" in "403 0"|"429 0") ;; *) die "could not ask GitHub for the newest release. Nothing was changed." ;; esac
+  at=$(header x-ratelimit-reset)
+  case $at in ''|*[!0-9]*|0*|???????????*) at= ;; *) at=$((at + 59)); at=$(date -d "@$at" +%H:%M 2>/dev/null || date -r "$at" +%H:%M 2>/dev/null) || at= ;; esac # GNU, then BSD: a GNU -r names a file
+  if [ -n "$at" ]; then at="at $at"; else at='in an hour'; fi
+  die "GitHub answers only a limited number of anonymous requests per hour from one network, and they are used up. Try again $at. Nothing was changed."
+}
 is_version() { case $1 in *[!0-9.]*) return 1 ;; esac; printf '%s\n' "$1" | grep -Eq '^(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){2}$'; }
 newer() { awk -v a="$1" -v b="$2" 'BEGIN { split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0); exit 1 }'; }
 can_update() {
@@ -182,7 +192,7 @@ can_update() {
 do_update() {
   command -v curl >/dev/null 2>&1 || die "curl is required for an update. Nothing was changed."
   can_update; old=$(version_here); is_version "$old" || die "$home/$PKG/VERSION is damaged. See docs/rollback.md. Nothing was changed."
-  fetch "api.github.com/repos/$repo/releases/latest" "$work/release" || die "could not ask GitHub for the newest release. Nothing was changed."
+  fetch "api.github.com/repos/$repo/releases/latest" "$work/release" || no_answer
   latest=$(sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' "$work/release"); release=$(sed -n 's/.*Release id\(\\[rn]\)*`\([0-9a-f]\{64\}\)`.*/\2/p' "$work/release")
   is_version "$latest" && [ ${#release} -eq 64 ] || die "the answer from GitHub names no usable release. Nothing was changed."
   if ! newer "$latest" "$old"; then
@@ -292,7 +302,7 @@ main() {
   home=$(cd "${HOME:?}" && pwd -P); [ "$home" != / ] || die "HOME must not be /"
   tab=$(printf '\t'); tmp=; id=; bdir=; changed=0
   work=$(mktemp -d "${TMPDIR:-/tmp}/dhp.XXXXXX"); plan="$work/plan"; : > "$plan"
-  trap '[ -z "$tmp" ] || rm -f "$tmp"; rm -f "$plan" "$plan.rec" "$work/release"; rm -rf "${work:?}/new"; rmdir "$work" 2>/dev/null || true' EXIT
+  trap '[ -z "$tmp" ] || rm -f "$tmp"; rm -f "$plan" "$plan.rec" "$work/release" "$work/head"; rm -rf "${work:?}/new"; rmdir "$work" 2>/dev/null || true' EXIT
   trap 'exit 130' INT; trap 'exit 143' TERM HUP
   case "${1:-}" in
     install) do_install ;;

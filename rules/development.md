@@ -1,5 +1,5 @@
-<!-- DEVHARNESS-POLICY v1.0.11: see ~/dev-harness-policy/docs/installation.md -->
-# Development policy (DevHarness 1.0.11)
+<!-- DEVHARNESS-POLICY v1.0.12: see ~/dev-harness-policy/docs/installation.md -->
+# Development policy (DevHarness 1.0.12)
 
 Use this when a request would change code, configuration, tests or project docs, or asks for a technical design. Skip it for questions and other conversation.
 

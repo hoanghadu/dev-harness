@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.12 (2026-12-25)
+
+An update failed with only "error 403", because GitHub's hourly limit for anonymous requests was used up. The rules work as before:
+
+- `update` now says when that limit is the reason and at what time to try again. GitHub counts everyone behind the same network address together, so this can happen without any fault of yours.
+
 ## 1.0.11 (2026-12-25)
 
 After the review of 1.0.10. The rules work as before:

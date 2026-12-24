@@ -60,7 +60,7 @@ function loads(html) {
     const click = tag === "a" || tag === "area" || (tag === "link" && /^(?:canonical|alternate|license|author)$/i.test(all.get("rel") ?? ""));
     for (const [attribute, value] of all) {
       if (/^(?:alt|title|xmlns(?::.*)?|aria-.*|data-.*)$/.test(attribute) || (attribute === "href" && click) || (attribute === "content" && tag === "meta")) continue;
-      if (/&[a-z]+;/i.test(value)) found.push(`${UNREAD}: ${value}`);
+      if (/&[a-z]\w*;/i.test(value)) found.push(`${UNREAD}: ${value}`);
       else if (attribute === "style") styles(value);
       else if (elsewhere(value)) found.push(value);
     }

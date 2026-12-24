@@ -1,4 +1,4 @@
-# DevHarness Policy 1.0.11
+# DevHarness Policy 1.0.12
 
 **Claude Code does the work. Codex checks it. You decide what matters.**
 

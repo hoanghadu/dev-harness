@@ -4,7 +4,8 @@
 |---|---|
 | No status at the end of a task | Type `/compact` or open a new chat, then run `install.sh verify` |
 | A report has no version, or an older one than you installed | That chat still follows the old rules. Type `/compact` |
-| `update` cannot reach GitHub or finds no usable release | Try again later: GitHub limits anonymous requests per hour. Or run `git pull && sh scripts/install.sh install` in a cloned folder |
+| `update` says that the requests to GitHub are used up | Try again at the time it names. GitHub counts everyone on your network together. Or install from a cloned folder, as in the next line |
+| `update` cannot reach GitHub or finds no usable release | Try again later, or run `git pull && sh scripts/install.sh install` in a cloned folder |
 | Always `REVIEW_PENDING`, with `EPERM` or `Operation not permitted` | The sandbox exception is missing, or the command did not match it, for example because of a heredoc. See sandbox-compatibility.md |
 | Always `REVIEW_PENDING`, with a login message | Run `codex login status` in Terminal. Inside the sandbox this command fails even when you are logged in |
 | `check` says no job carries the ID | `check` ran in another folder than the review was sent from, the chat was closed, or Codex never started |

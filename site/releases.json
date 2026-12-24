@@ -1,4 +1,7 @@
 [
+  { "version": "1.0.12", "date": "2026-12-25", "changelog": "dc002c3b9140",
+    "en": ["When GitHub's hourly limit for anonymous requests stops an update, the message now says so and names the time to try again. The rules work as before."],
+    "vi": ["Khi lần cập nhật bị dừng vì đã hết số lượt hỏi GitHub ẩn danh trong giờ, thông báo giờ nói rõ lý do và mấy giờ thử lại được. Bộ quy tắc hoạt động như cũ."] },
   { "version": "1.0.11", "date": "2026-12-25", "changelog": "d89769306477",
     "en": ["Every release is now tested on Linux as well as on macOS before it is published.", "The guide for undoing a removal is correct when the policy was already off. The rules work as before."],
     "vi": ["Mỗi bản phát hành giờ được kiểm thử trên cả Linux lẫn macOS trước khi xuất bản.", "Hướng dẫn hoàn tác việc gỡ bỏ đã đúng cả khi quy tắc đã tắt từ trước. Bộ quy tắc hoạt động như cũ."] },

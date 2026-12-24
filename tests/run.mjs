@@ -858,7 +858,25 @@ for (const [name, options, text] of [
   ["no release id in its notes", { notes: () => "Changes" }, "no usable release"],
   ["a tag that is not a version", { tag: "nightly" }, "no usable release"],
 ]) test("U02", `an update stops before it runs anything: ${name}`, (d) => { const h = installed(d); refusesUpdate(h, published(d, "99.0.0", options), text); });
-test("U02", "without a connection nothing changes", (d) => { const h = installed(d); refusesUpdate(h, published(d, "99.0.0", { before: "exit 6" }), "could not ask GitHub"); });
+test("U02", "without a connection nothing changes", (d) => { const h = installed(d); const r = refusesUpdate(h, published(d, "99.0.0", { before: "exit 6" }), "could not ask GitHub"); same(r.all.trim(), "Stopped: could not ask GitHub for the newest release. Nothing was changed.", "message"); });
+const answers = (...lines) => ({ before: `p=; for a; do [ "$p" != -D ] || h=$a; p=$a; done; printf '%s\\r\\n' ${lines.map((l) => `'${l}'`).join(" ")} > "$h"; exit 22` }); // GitHub refuses, with these headers
+const clock = (seconds) => { const t = new Date(seconds * 1000); return `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`; };
+for (const [name, lines, text] of [
+  ["used up, with the time it opens again, rounded up", ["HTTP/1.1 200 Connection Established", "", "HTTP/2 403", "X-RateLimit-Remaining: 0", "x-ratelimit-reset: 1766613276"], `are used up. Try again at ${clock(1766613276 + 59)}.`],
+  ["a full minute is not rounded", ["HTTP/2 429", "x-ratelimit-remaining: 0", "x-ratelimit-reset: 1766613240"], `Try again at ${clock(1766613240)}.`],
+  ["used up, without a usable time", ["HTTP/2 403", "x-ratelimit-remaining: 0", "x-ratelimit-reset: 1$(touch ran)"], "Try again in an hour."],
+  ["used up, in headers without spaces", ["HTTP/2 403", "X-RateLimit-Remaining:0", "X-RateLimit-Reset:1766613276"], `Try again at ${clock(1766613276 + 59)}.`],
+  ["refused for another reason", ["HTTP/2 403", "x-ratelimit-remaining: 12", "x-ratelimit-reset: 1766613276"], "could not ask GitHub"],
+  ["only a pause, with requests left", ["HTTP/2 429", "x-ratelimit-remaining: 12", "retry-after: 120"], "could not ask GitHub"],
+  ["a header called status is not the status", ["HTTP/2 404", "Status:403", ":status: 403", "x-ratelimit-remaining: 0", "x-ratelimit-reset: 1766613276"], "could not ask GitHub"],
+  ["used up, with a header called status", ["HTTP/2 403", "status: 403 Forbidden", "x-ratelimit-remaining: 0", "x-ratelimit-reset: 1766613276"], `Try again at ${clock(1766613276 + 59)}.`],
+  ["not found, although the limit is just reached", ["HTTP/2 404", "x-ratelimit-remaining: 0", "x-ratelimit-reset: 1766613276"], "could not ask GitHub"],
+  ["the limit was that of an earlier answer", ["HTTP/2 301", "x-ratelimit-remaining: 0", "x-ratelimit-reset: 1766613276", "", "HTTP/2 403"], "could not ask GitHub"],
+]) test("U02", `an update says why GitHub gives no answer: ${name}`, (d) => { const h = installed(d); refusesUpdate(h, published(d, "99.0.0", answers(...lines)), text); });
+test("U02", "the time to try again does not come from a file with that number as its name", (d) => {
+  const h = installed(d), g = published(d, "99.0.0", answers("HTTP/2 403", "x-ratelimit-remaining: 0", "x-ratelimit-reset: 1766613276")), cwd = `${d}/cwd`; fs.mkdirSync(cwd); write(`${cwd}/1766613335`, ""); fs.utimesSync(`${cwd}/1766613335`, 1766600000, 1766600000);
+  const r = run("sh", ["-c", 'cd "$1" && exec sh "$HOME/$2/scripts/install.sh" update', "sh", cwd, PKG], { env: { HOME: h, ...g.env } }); exit(r, 1); has(r, `Try again at ${clock(1766613335)}.`);
+});
 test("U01", "a file list without a final line break is read to the end", (d) => {
   const h = installed(d), g = published(d, "99.0.0", { change: (p) => fs.writeFileSync(manifest(p), read(manifest(p)).trimEnd()) }); exit(update(h, g), 0); has(installer(h, ["verify"]), "Verified version 99.0.0");
 });
