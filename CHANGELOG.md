@@ -5,7 +5,7 @@
 Documentation only. The rules and scripts work as in 1.0.6:
 
 - The README no longer promises that every later change is noticed. It points to what the fingerprint leaves out.
-- The README, the limitations and the sandbox guide say that the risky part of Critical work is not started without Codex.
+- The README, the limitations and the sandbox guide say that Critical work stops before its risky part without Codex.
 - The project is under the MIT License.
 
 ## 1.0.7 (2026-12-24)

@@ -54,7 +54,7 @@ To turn it off in one project only, add this to the project's `.claude/settings.
 
 ## Codex and Claude's sandbox
 
-With Claude Code's sandbox on, Codex needs one exception that only you can add. Without it, work that needs a review ends as `REVIEW_PENDING`, and the risky part of Critical work is not started. The line to add, and what it means, is in [docs/sandbox-compatibility.md](docs/sandbox-compatibility.md). Other problems: [docs/troubleshooting.md](docs/troubleshooting.md).
+With Claude Code's sandbox on, Codex needs one exception that only you can add. Without it, work that needs a review ends as `REVIEW_PENDING`, and Critical work stops before its risky part as `BLOCKED` or `NEEDS_DECISION`. The line to add, and what it means, is in [docs/sandbox-compatibility.md](docs/sandbox-compatibility.md). Other problems: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Per project
 

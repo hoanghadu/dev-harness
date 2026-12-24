@@ -49,9 +49,9 @@ ${route("across", [
   [`Request`, `<p>The script takes a fingerprint of the code, lists every changed file and issues a one-time ID.</p>`, icon.print],
   [`Review`, `<p>Codex reads the files and returns findings with a severity, a verdict, the ID and the fingerprint.</p>`, icon.lens],
   [`Check`, `<p>The script looks up the stored answer to exactly that request and compares the chat, the times, the read-only flag, the files read and the current code.</p>`, icon.compare],
-  [`Result`, `<p>If the code has changed or a file was left out, the review does not count and the status cannot be <code>DONE</code>.</p>`, icon.signal],
+  [`Result`, `<p>If a covered file has changed or was left out, the review does not count and the status cannot be <code>DONE</code>.</p>`, icon.signal],
 ])}
-<div class="verdicts" role="group" aria-label="How the script decides"><p class="yes"><span>The code is still the same</span><b><code>5d73f3…</code><i>=</i><code>5d73f3…</code></b><strong>The review counts</strong></p><p class="no"><span>The code changed after the review</span><b><code>5d73f3…</code><i>≠</i><code>a91c04…</code></b><strong>The review does not count</strong></p></div>
+<div class="verdicts" role="group" aria-label="How the script decides"><p class="yes"><span>The covered files are still the same</span><b><code>5d73f3…</code><i>=</i><code>5d73f3…</code></b><strong>The review counts</strong></p><p class="no"><span>A covered file changed after the review</span><b><code>5d73f3…</code><i>≠</i><code>a91c04…</code></b><strong>The review does not count</strong></p></div>
 <h3>What the final status means</h3>
 ${table(["Status", "Meaning", "What you do"], [
   [status("ok", "DONE_SIMPLE"), "A Simple task, and its checks passed", "Nothing"],
@@ -106,7 +106,7 @@ ${cards("points", [
 <ul class="limits">
 <li><strong>It instructs, it does not enforce.</strong> Claude usually follows the rules, but nothing stops a session that does not. Keep permission rules, the sandbox and branch protection.</li>
 <li><strong>It guards against mix-ups, not forgery.</strong> The evidence shows that Codex answered this request about this code. It cannot prove that Codex understood it.</li>
-<li><strong>The fingerprint does not see everything.</strong> Files ignored by Git are left out. Submodule contents and files that may hold secrets are not read, only listed.</li>
+<li><strong>The fingerprint does not see everything.</strong> Files ignored by Git are left out. The contents of submodules and nested repositories, and files that may hold secrets, are not read, only listed.</li>
 <li><strong>Review costs time and usage</strong> on both subscriptions, and there is no automatic replacement if one runs out.</li>
 <li><strong>It is made for Claude Code with Codex.</strong> Other agents are not supported.</li>
 </ul>
@@ -127,7 +127,7 @@ ${code("/plugin marketplace add openai/codex-plugin-cc\n/plugin install codex@op
 ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 <p>This adds one rule in <code>~/.claude/rules</code> and the package in <code>~/dev-harness-policy</code>. Your settings, hooks, plugins and CLAUDE.md stay as they are.</p></li>
 <li><h3>Let Codex out of the sandbox, if you use it</h3>
-<p>With Claude Code's sandbox on, Codex cannot start, so work that needs a review ends as <code>REVIEW_PENDING</code>, and the risky part of Critical work is not started. You can allow it per project by merging this into <code>.claude/settings.local.json</code>:</p>
+<p>With Claude Code's sandbox on, Codex cannot start, so work that needs a review ends as <code>REVIEW_PENDING</code>, and Critical work stops before its risky part as <code>BLOCKED</code> or <code>NEEDS_DECISION</code>. You can allow it per project by merging this into <code>.claude/settings.local.json</code>:</p>
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
 <p>The matching command then runs with your full access. Read what you accept with it in <code>docs/sandbox-compatibility.md</code> before you add the line.</p></li>
 <li><h3>Ask for something</h3>

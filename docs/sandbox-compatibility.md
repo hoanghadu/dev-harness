@@ -8,7 +8,7 @@ Everything else works inside: loading the policy, building, testing, and `codex-
 
 ## Your choices
 
-**1. Leave it.** Claude works normally. Significant work ends as `REVIEW_PENDING`, the risky part of Critical work is not started, and you can ask Codex for a review yourself.
+**1. Leave it.** Claude works normally. Significant work ends as `REVIEW_PENDING`, Critical work stops before its risky part as `BLOCKED` or `NEEDS_DECISION`, and you can ask Codex for a review yourself.
 
 **2. Let only the Codex plugin's task command out.** Merge this into the existing `sandbox` section of one project's `.claude/settings.local.json`:
 

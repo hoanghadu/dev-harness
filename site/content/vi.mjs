@@ -49,9 +49,9 @@ ${route("across", [
   [`Yêu cầu`, `<p>Script lấy dấu vân tay của code, liệt kê mọi file đã thay đổi và cấp một mã dùng một lần.</p>`, icon.print],
   [`Review`, `<p>Codex đọc các file rồi trả về các phát hiện kèm mức độ, kết luận, mã yêu cầu và dấu vân tay.</p>`, icon.lens],
   [`Kiểm tra`, `<p>Script tìm câu trả lời đã lưu cho đúng yêu cầu đó, rồi đối chiếu phiên chat, thời gian, chế độ chỉ đọc, các file đã đọc và code hiện tại.</p>`, icon.compare],
-  [`Kết quả`, `<p>Nếu code đã đổi hoặc có file bị bỏ sót, review không được tính và trạng thái không thể là <code>DONE</code>.</p>`, icon.signal],
+  [`Kết quả`, `<p>Nếu một file được theo dõi đã đổi hoặc bị bỏ sót, review không được tính và trạng thái không thể là <code>DONE</code>.</p>`, icon.signal],
 ])}
-<div class="verdicts" role="group" aria-label="Script quyết định như thế nào"><p class="yes"><span>Code vẫn y nguyên</span><b><code>5d73f3…</code><i>=</i><code>5d73f3…</code></b><strong>Review được tính</strong></p><p class="no"><span>Code đã đổi sau khi review</span><b><code>5d73f3…</code><i>≠</i><code>a91c04…</code></b><strong>Review không được tính</strong></p></div>
+<div class="verdicts" role="group" aria-label="Script quyết định như thế nào"><p class="yes"><span>Các file được theo dõi vẫn y nguyên</span><b><code>5d73f3…</code><i>=</i><code>5d73f3…</code></b><strong>Review được tính</strong></p><p class="no"><span>Có file được theo dõi đã đổi sau khi review</span><b><code>5d73f3…</code><i>≠</i><code>a91c04…</code></b><strong>Review không được tính</strong></p></div>
 <h3>Trạng thái cuối cùng nghĩa là gì</h3>
 ${table(["Trạng thái", "Ý nghĩa", "Bạn cần làm gì"], [
   [status("ok", "DONE_SIMPLE"), "Việc ở chế độ Simple, các kiểm tra đã đạt", "Không cần làm gì"],
@@ -106,7 +106,7 @@ ${cards("points", [
 <ul class="limits">
 <li><strong>Đây là hướng dẫn, không phải cưỡng chế.</strong> Claude thường làm theo, nhưng không có gì chặn một phiên không làm theo. Hãy giữ quy tắc phân quyền, sandbox và bảo vệ nhánh.</li>
 <li><strong>Nó chống nhầm lẫn, không chống giả mạo.</strong> Bằng chứng cho thấy Codex đã trả lời yêu cầu này về đoạn code này. Nó không chứng minh được Codex đã hiểu đúng.</li>
-<li><strong>Dấu vân tay không thấy hết mọi thứ.</strong> File bị Git bỏ qua không được tính. Nội dung submodule và các file có thể chứa thông tin bí mật không được đọc, chỉ được liệt kê.</li>
+<li><strong>Dấu vân tay không thấy hết mọi thứ.</strong> File bị Git bỏ qua không được tính. Nội dung của submodule, của repo lồng bên trong và các file có thể chứa thông tin bí mật không được đọc, chỉ được liệt kê.</li>
 <li><strong>Review tốn thời gian và hạn mức</strong> của cả hai gói thuê bao, và không có phương án tự thay thế khi một bên hết hạn mức.</li>
 <li><strong>Nó dành cho Claude Code đi cùng Codex.</strong> Các AI agent khác không được hỗ trợ.</li>
 </ul>
@@ -127,7 +127,7 @@ ${code("/plugin marketplace add openai/codex-plugin-cc\n/plugin install codex@op
 ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 <p>Lệnh này thêm một quy tắc trong <code>~/.claude/rules</code> và gói chương trình ở <code>~/dev-harness-policy</code>. Cài đặt, hook, plugin và CLAUDE.md của bạn được giữ nguyên.</p></li>
 <li><h3>Cho Codex chạy ngoài sandbox, nếu bạn bật sandbox</h3>
-<p>Khi sandbox của Claude Code đang bật, Codex không khởi động được, nên việc cần review sẽ kết thúc ở <code>REVIEW_PENDING</code>, còn phần rủi ro của việc Critical sẽ không được bắt đầu. Bạn có thể cho phép theo từng dự án bằng cách gộp đoạn này vào <code>.claude/settings.local.json</code>:</p>
+<p>Khi sandbox của Claude Code đang bật, Codex không khởi động được, nên việc cần review sẽ kết thúc ở <code>REVIEW_PENDING</code>, còn việc Critical sẽ dừng trước phần rủi ro với trạng thái <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>. Bạn có thể cho phép theo từng dự án bằng cách gộp đoạn này vào <code>.claude/settings.local.json</code>:</p>
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
 <p>Lệnh khớp mẫu này sẽ chạy với toàn bộ quyền của bạn. Hãy đọc kỹ điều bạn chấp nhận trong <code>docs/sandbox-compatibility.md</code> (tiếng Anh) trước khi thêm.</p></li>
 <li><h3>Đưa ra yêu cầu</h3>

@@ -16,9 +16,11 @@ function test(name, expected, change) {
   const site = ["art.mjs", "build.mjs", "layout.mjs", "releases.json", "social.png", "style.css", "content/en.mjs", "content/vi.mjs"].map((f) => `site/${f}`);
   for (const f of ["SHA256SUMS", ...names, ...site]) { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), at(f)); }
   const edit = (f, fn) => { const old = fs.readFileSync(at(f), "utf8"), now = fn(old); if (now === old) throw new Error(`${name}: the test changed nothing in ${f}`); fs.writeFileSync(at(f), now); };
-  const resum = () => fs.writeFileSync(at("SHA256SUMS"), names.map((f) => `${createHash("sha256").update(fs.readFileSync(at(f))).digest("hex")}  ${f}\n`).join(""));
+  const put = (f, text) => fs.writeFileSync(at(f), text);
+  const sum = (f) => createHash("sha256").update(fs.readFileSync(at(f))).digest("hex");
+  const resum = () => put("SHA256SUMS", names.map((f) => `${sum(f)}  ${f}\n`).join(""));
   const notes = (fn) => edit("site/releases.json", (s) => { const r = JSON.parse(s); fn(r); return JSON.stringify(r); });
-  change?.({ edit, resum, notes });
+  change?.({ edit, resum, notes, sum, put });
   const run = spawnSync(process.execPath, [at("site/build.mjs"), at("out")], { encoding: "utf8" });
   const good = expected ? run.status === 1 && run.stderr.includes(expected) && !fs.existsSync(at("out")) : run.status === 0 && fs.existsSync(at("out/vi/index.html"));
   if (!good) failed++;
@@ -29,13 +31,15 @@ const version = fs.readFileSync(path.join(ROOT, "VERSION"), "utf8").trim();
 test("the present state is accepted", null);
 test("a new VERSION alone", "but VERSION is 9.9.9", ({ edit, resum }) => { edit("VERSION", () => "9.9.9\n"); resum(); });
 for (const f of ["README.md", "rules/development.md", "docs/rollback.md"])
-  test(`an old version in ${f}`, `${f} does not name version`, ({ edit, resum }) => { edit(f, (s) => s.replace(version, "0.0.1")); resum(); });
+  test(`an old version in ${f}`, `${f} does not name version`, ({ edit, resum }) => { edit(f, (s) => `${s.replace(version, "0.0.1")}\n# DevHarness Policy ${version}\nDEVHARNESS-POLICY v${version}: the ${version} release folder\n`); resum(); });
 test("an edited file with the old manifest", "SHA256SUMS does not match: README.md", ({ edit }) => edit("README.md", (s) => `${s}\n`));
 test("a file missing from the manifest", "does not list exactly", ({ edit }) => edit("SHA256SUMS", (s) => s.replace(/^.*README\.md\n/m, "")));
 test("a file twice in the manifest", "does not list exactly", ({ edit }) => edit("SHA256SUMS", (s) => s + s.split("\n")[0] + "\n"));
+test("an extra file in the manifest", "does not list exactly", ({ edit, sum }) => edit("SHA256SUMS", (s) => `${s}${sum("site/style.css")}  site/style.css\n`));
+test("one name that stands for two", "does not list exactly", ({ edit, sum, put }) => { put("LIMITATIONS.md,README.md", "x"); edit("SHA256SUMS", (s) => `${s.replace(/^.*  (LIMITATIONS|README)\.md\n/gm, "")}${sum("LIMITATIONS.md,README.md")}  LIMITATIONS.md,README.md\n`); });
 test("an edited changelog entry", `the changelog entry for ${version} changed`, ({ edit, resum }) => { edit("CHANGELOG.md", (s) => s.replace(/^- .*$/m, "- Something else.")); resum(); });
 test("no Vietnamese notes", 'has no notes in "vi"', ({ notes }) => notes((r) => { r[0].vi = []; }));
-test("notes copied from another release", "is used twice", ({ notes }) => notes((r) => { r[0].vi[0] = r[1].vi[0]; }));
+test("notes copied from another release", "is used twice", ({ notes }) => notes((r) => { r[0].vi[0] = `${r[1].vi[0]} `; }));
 test("a section renamed in one language", "do not have the same sections", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace('id="different"', 'id="khac"')));
 test("a row missing in one language", "differ in structure", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace(/^ {2}\[status\("stop".*\n/m, "")));
 test("a link to the private repository", "links to the private repository", ({ edit }) => edit("site/layout.mjs", (s) => s.replace('<p class="tools">', '<p class="tools"><a href="${REPO}">x</a>')));

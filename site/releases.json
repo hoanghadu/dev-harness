@@ -1,5 +1,5 @@
 [
-  { "version": "1.0.8", "date": "2026-12-25", "changelog": "e00a99c5b5ad",
+  { "version": "1.0.8", "date": "2026-12-25", "changelog": "d086e49972ae",
     "en": ["Documentation only: the README and guides describe more exactly what the review evidence covers, and what happens without Codex.", "The project is under the MIT License."],
     "vi": ["Chỉ thay đổi tài liệu: README và các hướng dẫn mô tả chính xác hơn bằng chứng review bao phủ những gì, và điều gì xảy ra khi không có Codex.", "Dự án dùng giấy phép MIT."] },
   { "version": "1.0.7", "date": "2026-12-24", "changelog": "09742f3c6191",
