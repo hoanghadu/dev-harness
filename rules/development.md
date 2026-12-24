@@ -48,14 +48,14 @@ Do not deploy, push, open or merge a pull request, touch production, delete data
 
 ## Finish
 
-First compare the checks that ran with the required ones: those the project names for this change, and those you planned. Each must have passed on the final code. If one did not run, the status is `BLOCKED`, whatever Codex concluded. Name it, give the owner the exact command, to run in their terminal or as `! command` in this chat, and continue when the result arrives. While its findings stand, never report a better status than the `best_status` that `check` printed.
+First compare the checks that ran with the required ones: those the project names for this change, and those you planned. Each must have passed on the final code. If one did not run, the status is `BLOCKED`, whatever Codex concluded. Name it, give the owner the exact command, for their terminal or as `! command` in this chat, and continue when the result arrives. While its findings stand, never report a better status than the `best_status` that `check` printed.
 
 Say what changed, the checks and their results, and what Codex concluded. End with one line that gives the mode and a status, such as `Standard: DONE`, even if you changed nothing. The statuses:
 
 - `DONE_SIMPLE`: Simple mode, checks passed.
 - `DONE`: every required check ran and passed, a verified Codex review covers this version, and every P0, P1 and P2 finding is fixed or disproved.
-- `DONE_WITH_OPEN_P2`: as `DONE`, but a P2 finding is left open. Name it and the reason on the same line.
-- `REVIEW_PENDING`: built and checked, but no valid review covers the final code. Say on the same line why, and what the owner can choose.
+- `DONE_WITH_OPEN_P2`: as `DONE`, but a P2 is deliberately left. Name it and the reason on the same line.
+- `REVIEW_PENDING`: built and checked, but the review is missing, outdated or left a P2 open. Say on the same line why, and what the owner can choose.
 - `NEEDS_DECISION`: waiting for the owner.
 - `BLOCKED`: cannot continue, or a required check still fails or did not run; say why.
 

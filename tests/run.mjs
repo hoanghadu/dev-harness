@@ -424,8 +424,8 @@ test("F18", "the rule names what raises the mode and what DONE needs", () => {
 });
 test("F18", "the repair limit allows one last check, and REVIEW_PENDING has to say why", () => {
   const rule = read(`${PACKAGE}/rules/development.md`), guide = read(`${PACKAGE}/rules/review.md`), pending = rule.split("\n").find((l) => l.startsWith("- `REVIEW_PENDING`:"));
-  ok(/At most two repair rounds, plus one last if the worst finding left is P2\./.test(rule), "the limit in the rule"); ok(/on the same line why, and what the owner can choose/.test(pending), "the reason");
-  ok(/a P2 but no P0 or P1, fix it and ask for one last check/.test(guide) && /If a P2 is open after that, stop/.test(guide), "the limit in the guide"); ok(guide.includes("## Reporting REVIEW_PENDING\n"), "the guide for the reason");
+  ok(/At most two repair rounds, plus one last if the worst finding left is P2\./.test(rule), "the limit in the rule"); ok(/missing, outdated or left a P2 open\. Say on the same line why, and what the owner can choose/.test(pending), "the reason");
+  ok(/a P2 but no P0 or P1, fix it and ask for one last check/.test(guide) && /If a P2 is open after that, stop/.test(guide), "the limit in the guide"); ok(/## Reporting REVIEW_PENDING\n[^#]*Never call reviewed code unreviewed/.test(guide), "the guide for the reason");
 });
 test("F04", "wrong request ID", (d) => { const v = review(d); rejected(v.check([v.job()], { request: v.id.replace(/.{8}$/, "00000000") }), "no Codex job"); });
 test("F04", "invented request ID", (d) => { const v = review(d); rejected(v.check([v.job()], { request: "review-1" }), "not a request ID"); });

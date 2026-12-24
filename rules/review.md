@@ -68,7 +68,7 @@ Before you report, run `codex-evidence.sh state`. If it differs from the reviewe
 The owner has to be able to decide from the last line alone. In plain words, it says
 
 - why: Codex could not start (name the error), the evidence did not verify, a P2 is open, a file is undecided, or the repair limit is reached
-- which part of the change no review covers
+- what the review covers: name the part nobody has read, or, if a verified review covers everything, say so and name the finding it left open. Never call reviewed code unreviewed
 - what the owner can choose, your recommendation first: allow one more check, restore access to Codex, accept the change as it is, or whatever fits the reason.
 
 For example: "`Standard: REVIEW_PENDING`: Codex could not start (EPERM in the sandbox), so nobody else has read the change. Add the sandbox exception and I will ask again (recommended), or accept it without a review."

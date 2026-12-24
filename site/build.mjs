@@ -16,7 +16,7 @@ const problems = [], need = (value, message) => { if (!value) problems.push(mess
 
 const version = read("VERSION").toString().trim();
 const releases = JSON.parse(read("site/releases.json"));
-const entries = read("CHANGELOG.md").toString().split(/^## /m).slice(1).map((e) => e.trim());
+const entries = read("CHANGELOG.md").toString().split(/^## /m).slice(1);
 const changelog = entries.map((e) => /^(\S+) \((\S+)\)$/m.exec(e.split("\n")[0])?.slice(1).join(" ") ?? "a heading that is not VERSION (DATE)");
 
 // The release id shown on the site is only right if the manifest matches the files.
@@ -37,7 +37,7 @@ need(releases.map((r) => `${r.version} ${r.date}`).join() === changelog.join(), 
 for (const r of releases) for (const lang of ["en", "vi"])
   need(r[lang]?.length && r[lang].every((s) => s.trim()), `release ${r.version} has no notes in "${lang}"`);
 // Whoever edits a changelog entry has to look at both languages again, and then records the new value.
-releases.forEach((r, i) => { const now = sha256(entries[i] ?? "").slice(0, 12); need(r.changelog === now, `the changelog entry for ${r.version} changed: check its notes in both languages, then set "changelog": "${now}"`); });
+releases.forEach((r, i) => { const now = sha256((entries[i] ?? "").trim()).slice(0, 12); need(r.changelog === now, `the changelog entry for ${r.version} changed: check its notes in both languages, then set "changelog": "${now}"`); });
 for (const lang of ["en", "vi"]) { const notes = releases.flatMap((r) => r[lang] ?? []); need(new Set(notes.map((n) => n.replace(/\s+/g, " ").trim())).size === notes.length, `a release note in "${lang}" is used twice`); }
 for (const lang of ["en", "vi"]) need(releases.every((r) => r.en?.length === r[lang]?.length), `the release notes in "${lang}" have another number of points`);
 

@@ -1,7 +1,7 @@
 [
-  { "version": "1.0.9", "date": "2026-12-25", "changelog": "a3630f6dbae2",
-    "en": ["When only limited defects remain after the second repair, Codex gets one last check instead of leaving the final fix unreviewed.", "REVIEW_PENDING now comes with the reason, the part nobody reviewed and your choices."],
-    "vi": ["Khi sau lần sửa thứ hai chỉ còn lỗi có phạm vi hạn chế, Codex được kiểm tra thêm một lần cuối, thay vì để phần sửa cuối không ai review.", "REVIEW_PENDING giờ đi kèm lý do, phần chưa được review và các lựa chọn của bạn."] },
+  { "version": "1.0.9", "date": "2026-12-25", "changelog": "0cebc8f8d308",
+    "en": ["When only limited defects remain after the second repair, Codex gets one last check instead of leaving the final fix unreviewed.", "REVIEW_PENDING now says whether the review is missing, outdated or left a defect open, and names your choices."],
+    "vi": ["Khi sau lần sửa thứ hai chỉ còn lỗi có phạm vi hạn chế, Codex được kiểm tra thêm một lần cuối, thay vì để phần sửa cuối không ai review.", "REVIEW_PENDING giờ nói rõ review bị thiếu, đã cũ hay còn để ngỏ một lỗi, và nêu các lựa chọn của bạn."] },
   { "version": "1.0.8", "date": "2026-12-25", "changelog": "d086e49972ae",
     "en": ["Documentation only: the README and guides describe more exactly what the review evidence covers, and what happens without Codex.", "The project is under the MIT License."],
     "vi": ["Chỉ thay đổi tài liệu: README và các hướng dẫn mô tả chính xác hơn bằng chứng review bao phủ những gì, và điều gì xảy ra khi không có Codex.", "Dự án dùng giấy phép MIT."] },
