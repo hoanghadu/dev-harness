@@ -16,7 +16,7 @@ The owner requires that every release updates the documentation, the website and
 
 A version is out only when the owner has pushed it. Until then the website and GitHub still show the one before, so say so in the report instead of calling the release finished. After the owner's push to `main`, `.github/workflows/pages.yml` does the rest, in this order:
 
-1. It repeats the checks below, except the offline suite, and stops if a released version now has other package files or an unreleased one is damaged.
+1. It repeats the checks below on Linux, including the offline suite, as it does for every branch and pull request, and stops if one fails, if a released version now has other package files or an unreleased one is damaged.
 2. `.github/release.mjs` creates the GitHub Release and tag `vX.Y.Z` from the changelog entry, the Vietnamese notes and the release id. It also adds releases missing for earlier versions in the Git history, and corrects notes that differ. `install.sh update` reads the release id from these notes, so keep that form. Never create or edit a release by hand, not even as a draft: change `CHANGELOG.md` or `site/releases.json`.
 3. It publishes the website and checks that both live pages show the version.
 
@@ -27,4 +27,4 @@ Then confirm the result: `gh run list --limit 1`, `gh release list --limit 3`, a
 - `node tests/run.mjs`: the offline suite. It copies the whole folder for many tests, so keep large files out of it. Filters such as `node tests/run.mjs F06` can run in parallel.
 - `node .github/release.test.mjs`: tests the GitHub Release script without contacting GitHub. `node .github/release.mjs check` looks for changed released versions.
 - `node site/test.mjs`: shows that the build stops for each kind of forgotten update.
-- `node site/build.mjs`: fails if the site does not match the release. Then look at both pages in `site/dist`, on a phone width too.
+- `node site/build.mjs`: fails if the site does not match the release, or if the pages or the style sheet name anything on another server that a browser would fetch on its own. Fonts are in `site/fonts`, with their licence. Then look at both pages in `site/dist`, on a phone width too.

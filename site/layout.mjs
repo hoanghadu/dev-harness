@@ -47,8 +47,6 @@ export function layout(page, { version, releases, releaseId }) {
 <meta name="theme-color" content="#00463c">
 <meta property="og:url" content="${URL_BASE}${page.dir}">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(favicon)}">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="${up}style.css">
 </head>
 <body>

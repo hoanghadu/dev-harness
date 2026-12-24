@@ -876,10 +876,17 @@ test("U02", "an update that fails halfway says so and can be undone with the com
 });
 test("U02", "a removal stopped after it deleted its own script can be undone with the command shown", (d) => {
   const h = installed(places(d)), a = tree(path.join(h, PKG)), s = shim(d, "rm", `case $* in */${PKG}/scripts/install.sh) "$real" "$@"; kill -TERM $PPID; exit 1 ;; esac`);
-  const r = installer(h, ["remove"], { from: path.join(h, PKG), env: s }); exit(r, 143); ok(!fs.existsSync(path.join(h, PKG, "scripts/install.sh")), "the script is still there"); has(r, "run the later command first");
+  const r = installer(h, ["remove"], { from: path.join(h, PKG), env: s }); exit(r, 143); ok(!fs.existsSync(path.join(h, PKG, "scripts/install.sh")), "the script is still there"); has(r, "run that one first");
   same(shown(r).length, 2, "commands"); exit(printed(r, h), 0); same(tree(path.join(h, PKG)), a, "restored"); has(installer(h, ["verify", sha(manifest(PACKAGE))], { from: path.join(h, PKG) }), "active rule matches");
 });
+test("U02", "removing a policy that is already off prints one command, which brings back the package and leaves the policy off", (d) => {
+  const h = installed(places(d)), a = tree(path.join(h, PKG)), off = installer(h, ["disable"]); exit(off, 0); const r = installer(h, ["remove"]); exit(r, 0); ok(!r.all.includes("run that one first"), r.all); same(shown(r).length, 1, "commands");
+  const again = installer(h, ["remove"]); exit(again, 0); same(shown(again).length, 0, "commands of a second removal");
+  fs.mkdirSync(path.join(h, PKG, "docs"), { recursive: true }); const empty = installer(h, ["remove"]); exit(empty, 0); same(shown(empty).length, 0, "commands when only empty folders were left"); ok(!fs.existsSync(path.join(h, PKG)), "an empty folder was left");
+  exit(printed(r, h), 0); same(tree(path.join(h, PKG)), a, "package"); ok(!fs.existsSync(path.join(h, RULE)), "the policy is on"); exit(printed(off, h), 0); exit(installer(h, ["verify"]), 0);
+});
 test("U02", "an update that cannot make a backup changes nothing and promises no way back", (d) => {
+  if (process.getuid?.() === 0) throw new Skip("root ignores file modes");
   const h = installed(d), a = tree(h), g = published(d); fs.chmodSync(path.join(h, STORE), 0o500); const r = update(h, g); fs.chmodSync(path.join(h, STORE), 0o700);
   exit(r, 1); has(r, "could not create the backup folder"); has(r, "If a command to go back is shown"); same(shown(r).length, 0, "commands"); same(tree(h), a, "home folder"); same(g.left().join(), "", "temporary files");
 });

@@ -22,7 +22,7 @@ Run it in Terminal. Claude's sandbox protects `~/.claude/rules`, so Claude norma
 - A chat that still follows 1.0.9 or older does not know its version and needs `/compact` once.
 - After `disable`, `remove` or `restore`, use `/compact` as well.
 
-**Which version is running?** Every report ends with the version the chat follows, such as `Standard: DONE (DevHarness 1.0.10)`. You can also ask Claude. `verify` shows the installed version, which is what a new chat gets.
+**Which version is running?** Every report ends with the version the chat follows, such as `Standard: DONE (DevHarness X.Y.Z)`. You can also ask Claude. `verify` shows the installed version, which is what a new chat gets.
 
 **When it stops.** If `~/.claude`, `~/.claude/rules`, the package folder or the backup folder is a link, or something other than a file sits where a file belongs, it stops and leaves that alone. If you link `~/.claude` on purpose, install the rule by hand in the real folder.
 

@@ -230,7 +230,7 @@ do_remove() {
   require_safe "$RULE"; add "$RULE" - "$(state "$RULE")" ''
   # The rule goes first and on its own, so a problem in the package folder cannot keep it active.
   apply remove-rule none; [ "$changed" -eq 0 ] || say "The policy is off for new sessions. Backup: $id"
-  [ "$changed" -eq 0 ] || say "The package files are next, with a backup of their own. To undo both steps, run the later command first."
+  [ "$changed" -eq 0 ] || say "The package files are next. If another command to go back appears below, run that one first, then the one above."
   : > "$plan"; left=0
   for r in $(managed); do
     [ "$r" != "$RULE" ] || continue

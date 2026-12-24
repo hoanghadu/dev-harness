@@ -1,4 +1,7 @@
 [
+  { "version": "1.0.11", "date": "2026-12-25", "changelog": "d89769306477",
+    "en": ["Every release is now tested on Linux as well as on macOS before it is published.", "The guide for undoing a removal is correct when the policy was already off. The rules work as before."],
+    "vi": ["Mỗi bản phát hành giờ được kiểm thử trên cả Linux lẫn macOS trước khi xuất bản.", "Hướng dẫn hoàn tác việc gỡ bỏ đã đúng cả khi quy tắc đã tắt từ trước. Bộ quy tắc hoạt động như cũ."] },
   { "version": "1.0.10", "date": "2026-12-25", "changelog": "ddc90efb975f",
     "en": ["Update with one command from any folder, or right in the chat. Every file is checked against the published release before anything runs.", "No restart needed: open chats notice the new version at the start of their next task and read the new rules.", "Every report ends with the version the chat follows, so you always know which one is running."],
     "vi": ["Cập nhật bằng một lệnh từ bất kỳ thư mục nào, hoặc ngay trong chat. Mọi file được đối chiếu với bản đã phát hành trước khi có gì được chạy.", "Không cần khởi động lại: các chat đang mở nhận ra bản mới khi bắt đầu việc tiếp theo và tự đọc quy tắc mới.", "Mỗi báo cáo kết thúc bằng phiên bản mà chat đang theo, nên bạn luôn biết bản nào đang chạy."] },

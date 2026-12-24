@@ -42,8 +42,35 @@ releases.forEach((r, i) => { const now = sha256((entries[i] ?? "").trim()).slice
 for (const lang of ["en", "vi"]) { const notes = releases.flatMap((r) => r[lang] ?? []); need(new Set(notes.map((n) => n.replace(/\s+/g, " ").trim())).size === notes.length, `a release note in "${lang}" is used twice`); }
 for (const lang of ["en", "vi"]) need(releases.every((r) => r.en?.length === r[lang]?.length), `the release notes in "${lang}" have another number of points`);
 
+// What a browser fetches on its own has to come from this site. So any address on another server stops the build,
+// except where it is only a link to click on, text, or a statement about the page. Scripts are not looked into.
+const elsewhere = (value) => /[\\/]{2}|\b(?:https?|wss?|ftp):/i.test(value.replace(/(^|[\s,])data:\S*/gi, " ").replace(/[\t\n\r]/g, ""));
+const UNREAD = "something this check does not read, such as @import, src(), image-set(), an escape or an open url()";
+function targets(css) { // every file a style sheet names; other ways to name one are not needed, so they count as unread
+  const found = [], rest = css.replace(/\/\*[^]*?\*\/|\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)|"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\[^])*'/gi, (all, a, b, c) => { const url = a ?? b ?? c; if (url !== undefined) found.push(url.includes("\\") ? UNREAD : url.trim()); return " "; });
+  if (/@import|\b(?:url|src|image|image-set)\(|["'\\]/i.test(rest)) found.push(UNREAD);
+  return found.filter((t) => !/^(?:#|data:)/i.test(t));
+}
+const CODES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
+const decode = (value) => value.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));?/gi, (all, hex, dec, name) => name ? CODES[name] ?? all : String.fromCodePoint(Math.min(hex ? parseInt(hex, 16) : Number(dec), 0x10ffff)));
+function loads(html) {
+  const found = [], styles = (css) => found.push(...targets(css).filter((t) => t === UNREAD || elsewhere(t)));
+  for (const [, name, rest] of html.matchAll(/<([a-z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+    const tag = name.toLowerCase(), all = new Map([...rest.matchAll(/([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)].map((m) => [m[1].toLowerCase(), decode(m[2] ?? m[3] ?? m[4] ?? "")]));
+    const click = tag === "a" || tag === "area" || (tag === "link" && /^(?:canonical|alternate|license|author)$/i.test(all.get("rel") ?? ""));
+    for (const [attribute, value] of all) {
+      if (/^(?:alt|title|xmlns(?::.*)?|aria-.*|data-.*)$/.test(attribute) || (attribute === "href" && click) || (attribute === "content" && tag === "meta")) continue;
+      if (/&[a-z]+;/i.test(value)) found.push(`${UNREAD}: ${value}`);
+      else if (attribute === "style") styles(value);
+      else if (elsewhere(value)) found.push(value);
+    }
+  }
+  for (const [, css] of html.matchAll(/<style\b[^>]*>([^]*?)<\/style/gi)) styles(css);
+  return found;
+}
+
 const context = { version, releases, releaseId: sha256(read("SHA256SUMS")) };
-const pages = [en, vi].map((page) => ({ page, html: layout(page, context) }));
+const pages = [en, vi].map((page) => ({ page, html: layout(page, context).replaceAll("%VERSION%", version) }));
 const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
 const shape = (html) => ["h2", "h3", "details", "tr", "li", "pre"].map((tag) => `${tag}:${html.split(`<${tag}`).length - 1}`).join(" ");
 for (const { page, html } of pages) {
@@ -51,15 +78,22 @@ for (const { page, html } of pages) {
   need(new Set(known).size === known.length, `${page.lang}: an id is used twice`);
   for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) need(known.includes(target), `${page.lang}: link to missing section #${target}`);
   for (const [, file] of html.matchAll(new RegExp(`href="${REPO}/blob/main/([^"#]+)`, "g"))) need(fs.existsSync(path.join(ROOT, file)), `${page.lang}: links to a file that does not exist: ${file}`);
+  for (const found of loads(html)) need(false, `${page.lang}: loads something from another server: ${found}`);
   need(!/undefined|\[object |NaN/.test(html), `${page.lang}: a value is missing in the page`);
 }
 need(ids(pages[0].html).join() === ids(pages[1].html).join(), "the two languages do not have the same sections");
 need(shape(pages[0].html) === shape(pages[1].html), `the two languages differ in structure:\n  en ${shape(pages[0].html)}\n  vi ${shape(pages[1].html)}`);
+
+const css = read("site/style.css").toString();
+const published = ["style.css", "social.png", ...fs.readdirSync(path.join(SITE, "fonts"), { recursive: true }).map((f) => `fonts/${f}`).filter((f) => fs.statSync(path.join(SITE, f)).isFile())], base = "https://site.invalid/dev-harness/";
+const isPublished = (target) => URL.canParse(target, base) && published.some((f) => { const u = new URL(target, base); return u.origin + u.pathname === base + f; });
+for (const target of targets(css)) need(!elsewhere(target) && isPublished(target), `site/style.css names a file that is not part of the site: ${target}`);
+need(published.includes("fonts/OFL.txt"), "the licence of the fonts is missing: site/fonts/OFL.txt");
 
 if (problems.length) { console.error(`Site not built:\n- ${problems.join("\n- ")}`); process.exit(1); }
 for (const { page, html } of pages) {
   const dir = path.join(OUT, page.dir); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "index.html"), html);
 }
-for (const file of ["style.css", "social.png"]) fs.copyFileSync(path.join(SITE, file), path.join(OUT, file));
+for (const file of published) { fs.mkdirSync(path.dirname(path.join(OUT, file)), { recursive: true }); fs.copyFileSync(path.join(SITE, file), path.join(OUT, file)); }
 console.log(`Built version ${version} in ${pages.length} languages: ${OUT}`);

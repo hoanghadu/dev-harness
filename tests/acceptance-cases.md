@@ -18,7 +18,7 @@ Until all of them hold, the release is not proven for daily use.
 | In the chat | In the first chat, type `! sh B/scripts/install.sh install`, then give it another small task | Claude reads the active rule, and the report names B |
 | From Terminal | Leave the second chat alone while B is installed, then give it another small task | Its first command shows B, Claude reads the active rule, and the report names B |
 
-Record for each case the release ids of A and B, the file Claude read and the versions in both reports. Then install A again and repeat step 1. The download can only be tried once the release is out. The versions up to 1.0.9 have no `update`, so this is possible from the release after 1.0.10:
+Record for each case the release ids of A and B, the file Claude read and the versions in both reports. Then install A again and repeat step 1. The download can only be tried once the release is out, from 1.0.10 or later, because older versions have no `update`:
 
 | Case | What to do | Expect |
 |---|---|---|

@@ -80,7 +80,7 @@ ${table(["Verdict", "Meaning"], [
   ["<code>INCONCLUSIVE</code>", "Codex could not inspect the change, so the status is <code>REVIEW_PENDING</code> at best"],
 ])}
 <h3>What a report looks like</h3>
-<figure class="report"><figcaption>Example</figcaption><p class="ask"><b>You</b>Let admins filter users by sign-up date.</p><div><b>Claude</b><dl><dt>Changed</dt><dd>A start and an end date above the user list. The end date is included in the results.</dd><dt>Checks</dt><dd>Unit tests, type check and browser tests passed.</dd><dt>Codex</dt><dd>One P2: users who signed up on the last day were missing. Fixed, with a test, and the repair was reviewed.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness 1.0.10)</p></div></figure>
+<figure class="report"><figcaption>Example</figcaption><p class="ask"><b>You</b>Let admins filter users by sign-up date.</p><div><b>Claude</b><dl><dt>Changed</dt><dd>A start and an end date above the user list. The end date is included in the results.</dd><dt>Checks</dt><dd>Unit tests, type check and browser tests passed.</dd><dt>Codex</dt><dd>One P2: users who signed up on the last day were missing. Fixed, with a test, and the repair was reviewed.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness %VERSION%)</p></div></figure>
 </section>
 
 <section class="band" id="compare"><h2>How it compares with similar tools</h2>
@@ -118,7 +118,7 @@ ${cards("points", [
   [icon.light, `Very little to maintain`, `Text and two command-line helpers. No background service, no hooks, no third-party packages. Longer guides are opened only when a task needs them.`],
   [icon.gap, `Honest when something is missing`, `A test that did not run or a review that failed shows up in the status instead of a footnote.`],
   [icon.undo, `Safe to try`, `The installer backs up every file it changes, stops if it meets something unexpected, and can restore the earlier state exactly.`],
-  [icon.flask, `Tested itself`, `About 300 offline tests cover the installer and the evidence check, including damaged files, edited files and answers that belong to another review.`],
+  [icon.flask, `Tested itself`, `About 350 offline tests, run on macOS and Linux, cover the installer and the evidence check, including damaged files, edited files and answers that belong to another review.`],
 ])}
 <h3>What it cannot do</h3>
 <ul class="limits">
@@ -163,7 +163,7 @@ ${table(["You write", "What to expect"], [
 <p>Type this in your Claude chat, with the exclamation mark:</p>
 ${code("! sh ~/dev-harness-policy/scripts/install.sh update")}
 <p>It downloads the newest release, checks every file, saves the old state and installs. Claude sees the result, reads the new rules and goes on in the same chat. Your other open chats notice the new version at the start of their next task, or at once if you type <code>/compact</code>.</p>
-<p><strong>Which version is this chat using?</strong> Look at the last line of any report, such as <code>Standard: DONE (DevHarness 1.0.10)</code>, or ask Claude.</p>
+<p><strong>Which version is this chat using?</strong> Look at the last line of any report, such as <code>Standard: DONE (DevHarness %VERSION%)</code>, or ask Claude.</p>
 <p>Coming from 1.0.9 or older? Run <code>git pull &amp;&amp; sh scripts/install.sh install</code> in the cloned folder one last time, then <code>/compact</code> in open chats.</p>
 <h3>Everyday commands</h3>
 ${table(["Goal", "Command"], [

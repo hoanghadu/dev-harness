@@ -80,7 +80,7 @@ ${table(["Kết luận", "Ý nghĩa"], [
   ["<code>INCONCLUSIVE</code>", "Codex không xem được thay đổi, nên trạng thái tốt nhất chỉ là <code>REVIEW_PENDING</code>"],
 ])}
 <h3>Một báo cáo trông ra sao</h3>
-<figure class="report"><figcaption>Ví dụ</figcaption><p class="ask"><b>Bạn</b>Cho admin lọc người dùng theo ngày đăng ký.</p><div><b>Claude</b><dl><dt>Thay đổi</dt><dd>Thêm ngày bắt đầu và ngày kết thúc phía trên danh sách người dùng. Kết quả tính cả ngày kết thúc.</dd><dt>Kiểm tra</dt><dd>Unit test, kiểm tra kiểu và test trình duyệt đều đạt.</dd><dt>Codex</dt><dd>Một lỗi P2: thiếu người đăng ký vào ngày cuối. Đã sửa, có thêm test, và phần sửa đã được review.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness 1.0.10)</p></div></figure>
+<figure class="report"><figcaption>Ví dụ</figcaption><p class="ask"><b>Bạn</b>Cho admin lọc người dùng theo ngày đăng ký.</p><div><b>Claude</b><dl><dt>Thay đổi</dt><dd>Thêm ngày bắt đầu và ngày kết thúc phía trên danh sách người dùng. Kết quả tính cả ngày kết thúc.</dd><dt>Kiểm tra</dt><dd>Unit test, kiểm tra kiểu và test trình duyệt đều đạt.</dd><dt>Codex</dt><dd>Một lỗi P2: thiếu người đăng ký vào ngày cuối. Đã sửa, có thêm test, và phần sửa đã được review.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness %VERSION%)</p></div></figure>
 </section>
 
 <section class="band" id="compare"><h2>So sánh với các công cụ tương tự</h2>
@@ -118,7 +118,7 @@ ${cards("points", [
   [icon.light, `Rất ít thứ phải bảo trì`, `Chỉ có văn bản và hai công cụ dòng lệnh nhỏ. Không dịch vụ chạy nền, không hook, không thư viện bên thứ ba. Tài liệu dài chỉ được mở khi công việc cần.`],
   [icon.gap, `Trung thực khi còn thiếu`, `Test chưa chạy hay review thất bại sẽ hiện ngay ở trạng thái, không nằm trong ghi chú cuối trang.`],
   [icon.undo, `Dùng thử an toàn`, `Trình cài đặt sao lưu mọi file nó thay đổi, dừng lại khi gặp điều bất thường và khôi phục được chính xác trạng thái cũ.`],
-  [icon.flask, `Bản thân nó cũng được kiểm thử`, `Khoảng 300 test ngoại tuyến bao phủ trình cài đặt và phần kiểm tra bằng chứng, gồm cả file hỏng, file đã bị sửa và câu trả lời thuộc về một review khác.`],
+  [icon.flask, `Bản thân nó cũng được kiểm thử`, `Khoảng 350 test ngoại tuyến, chạy trên cả macOS và Linux, bao phủ trình cài đặt và phần kiểm tra bằng chứng, gồm cả file hỏng, file đã bị sửa và câu trả lời thuộc về một review khác.`],
 ])}
 <h3>Những điều nó không làm được</h3>
 <ul class="limits">
@@ -163,7 +163,7 @@ ${table(["Bạn viết", "Điều sẽ diễn ra"], [
 <p>Gõ dòng này ngay trong chat với Claude, gồm cả dấu chấm than:</p>
 ${code("! sh ~/dev-harness-policy/scripts/install.sh update")}
 <p>Lệnh này tải bản phát hành mới nhất, kiểm tra từng file, lưu lại trạng thái cũ rồi cài đặt. Claude thấy kết quả, đọc quy tắc mới và làm tiếp trong cùng chat đó. Các chat khác đang mở sẽ nhận ra bản mới khi bắt đầu việc tiếp theo, hoặc ngay lập tức nếu bạn gõ <code>/compact</code>.</p>
-<p><strong>Chat này đang dùng phiên bản nào?</strong> Hãy xem dòng cuối của báo cáo bất kỳ, ví dụ <code>Standard: DONE (DevHarness 1.0.10)</code>, hoặc hỏi Claude.</p>
+<p><strong>Chat này đang dùng phiên bản nào?</strong> Hãy xem dòng cuối của báo cáo bất kỳ, ví dụ <code>Standard: DONE (DevHarness %VERSION%)</code>, hoặc hỏi Claude.</p>
 <p>Bạn đang dùng 1.0.9 trở về trước? Hãy chạy <code>git pull &amp;&amp; sh scripts/install.sh install</code> trong thư mục đã clone một lần cuối, rồi gõ <code>/compact</code> trong các chat đang mở.</p>
 <h3>Các lệnh thường dùng</h3>
 ${table(["Mục đích", "Lệnh"], [

@@ -10,19 +10,20 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const TOP = fs.mkdtempSync(path.join(os.tmpdir(), "dhp-site-"));
 let failed = 0, count = 0;
 
-function test(name, expected, change) {
+function test(name, expected, change, published = "out/fonts/OFL.txt") {
   const dir = path.join(TOP, String(++count)), at = (f) => path.join(dir, f);
   const names = fs.readFileSync(path.join(ROOT, "SHA256SUMS"), "utf8").trim().split("\n").map((l) => l.slice(66));
-  const site = ["art.mjs", "build.mjs", "layout.mjs", "releases.json", "social.png", "style.css", "content/en.mjs", "content/vi.mjs"].map((f) => `site/${f}`).concat("LICENSE");
+  const site = ["art.mjs", "build.mjs", "layout.mjs", "releases.json", "social.png", "style.css", "content/en.mjs", "content/vi.mjs"].concat(fs.readdirSync(path.join(ROOT, "site/fonts")).map((f) => `fonts/${f}`)).map((f) => `site/${f}`).concat("LICENSE");
   for (const f of ["SHA256SUMS", ...names, ...site]) { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), at(f)); }
   const edit = (f, fn) => { const old = fs.readFileSync(at(f), "utf8"), now = fn(old); if (now === old) throw new Error(`${name}: the test changed nothing in ${f}`); fs.writeFileSync(at(f), now); };
-  const put = (f, text) => fs.writeFileSync(at(f), text);
+  const put = (f, text) => { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.writeFileSync(at(f), text); };
   const sum = (f) => createHash("sha256").update(fs.readFileSync(at(f))).digest("hex");
   const resum = () => put("SHA256SUMS", names.map((f) => `${sum(f)}  ${f}\n`).join(""));
   const notes = (fn) => edit("site/releases.json", (s) => { const r = JSON.parse(s); fn(r); return JSON.stringify(r); });
-  change?.({ edit, resum, notes, sum, put });
+  const drop = (f) => fs.rmSync(at(f));
+  change?.({ edit, resum, notes, sum, put, drop });
   const run = spawnSync(process.execPath, [at("site/build.mjs"), at("out")], { encoding: "utf8" });
-  const good = expected ? run.status === 1 && run.stderr.includes(expected) && !fs.existsSync(at("out")) : run.status === 0 && fs.existsSync(at("out/vi/index.html"));
+  const good = expected ? run.status === 1 && run.stderr.includes(expected) && !fs.existsSync(at("out")) : run.status === 0 && fs.existsSync(at("out/vi/index.html")) && fs.existsSync(at(published));
   if (!good) failed++;
   console.log(`${good ? "PASS" : "FAIL"}  ${name}${good ? "" : `\n${run.stdout}${run.stderr}`}`);
 }
@@ -47,6 +48,25 @@ test("no Vietnamese notes", 'has no notes in "vi"', ({ notes }) => notes((r) => 
 test("notes copied from another release", "is used twice", ({ notes }) => notes((r) => { r[0].vi[0] = `${r[1].vi[0]} `; }));
 test("a section renamed in one language", "do not have the same sections", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace('id="different"', 'id="khac"')));
 test("a row missing in one language", "differ in structure", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace(/^ {2}\[status\("stop".*\n/m, "")));
+const head = (html) => ({ edit }) => edit("site/layout.mjs", (s) => s.replace("</head>", `${html}\n</head>`)), css = (from, to) => ({ edit }) => edit("site/style.css", (s) => s.replace(from, to));
+for (const [name, html] of [
+  ["a style sheet", '<link href="https://fonts.googleapis.com/css2?family=X" rel="stylesheet">'], ["a style sheet in single quotes", "<link rel='stylesheet' href='https://example.com/a.css'>"], ["an unquoted style sheet", "<link rel=stylesheet href=//example.com/a.css>"],
+  ["a connection opened early", '<LINK REL="preconnect" HREF="https://fonts.gstatic.com" crossorigin>'], ["a script", '<script async src="//example.com/a.js"></script>'], ["a picture", '<img alt="a > b" src = "https://example.com/a.png">'], ["a picture for sharp screens", '<img alt="" srcset="a.png 1x, https://example.com/a.png 2x">'],
+  ["a style attribute", '<p style="background:url(https://example.com/a.png)"></p>'], ["a style element", "<style>@import 'https://example.com/a.css';</style>"],
+  ["a picture list without spaces", '<img alt="" srcset="social.png 1x,https://example.com/a.png 2x">'], ["a style attribute with codes for the quotes", '<p style="background:url(&quot;https://example.com/a.png&quot;)"></p>'],
+  ["a picture list that starts with a picture in the page", '<img alt="" srcset="data:image/png;base64,AAAA 1x, https://example.com/a.png 2x">'], ["a style attribute with names for the signs", '<p style="background:url(https&colon;&sol;&sol;example.com/a.png)"></p>'],
+  ["an address written with codes", '<img alt="" src="&#104;ttps&#x3a;&#47;&#47;example.com/a.png">'], ["an address written with a name for the colon", '<img alt="" src="https&colon;&sol;&sol;example.com/a.png">'], ["a picture with an area to click on", '<img alt="" usemap="#m" src="//example.com/a.png"><map name="m"><area alt="" href="https://example.com/"></map>'],
+]) test(`${name} from another server`, "loads something from another server", head(html));
+test("links to click on and files of the site itself are fine", null, head('<link rel="license" href="https://example.com/l"><a href="https://example.com/?a=1&amp;b=2">x</a><img alt="see https://example.com/" src="data:image/png;base64,AA//BB" srcset="social.png 1x,social.png?v=2 2x"><map name="m"><area alt="" href="https://example.com/"></map><p style="background:url(\'social.png\')"></p>'));
+for (const [name, from, to] of [
+  ["a font from another server", "url(fonts/", "url(https://fonts.gstatic.com/"], ["a font from another server, with spaces and quotes", "url(fonts/", 'URL( "//example.com/" ) url(fonts/'], ["an import after a comment", ":root{", '@import /* x */ "https://example.com/a.css";:root{'],
+  ["a missing font with spaces and quotes", ":root{", '@font-face{font-family:x;src:url( "fonts/missing.woff2" )}:root{'], ["an address written with an escape", ":root{", "a{background:u\\72l(//example.com/a.png)}:root{"],
+]) test(name, "names a file that is not part of the site", css(from, to));
+for (const [name, to] of [["a file that is not published", "a{background:url(social.svg)}:root{"], ["a file outside the site", "a{background:url(../README.md)}:root{"], ["the address that stands in for the site", "a{background:url(//site.invalid/dev-harness/social.png)}:root{"]]) test(name, "names a file that is not part of the site", css(":root{", to));
+test("a published file with a query, and words that only look like an import", null, css(":root{", 'a{background:url(social.png?v=2)}a::after{content:"Add @import, or \\201c url(x.png)"}:root{'));
+test("a font in a folder of its own", null, ({ put, edit }) => { put("site/fonts/more/x.woff2", "x"); edit("site/style.css", (s) => `@font-face{font-family:x;src:url(fonts/more/x.woff2)}${s}`); }, "out/fonts/more/x.woff2");
+test("a font that is missing", "not part of the site: fonts/be-vietnam-pro-400-latin.woff2", ({ drop }) => drop("site/fonts/be-vietnam-pro-400-latin.woff2"));
+test("fonts without their licence", "the licence of the fonts is missing", ({ drop }) => drop("site/fonts/OFL.txt"));
 test("a link to a file that is gone", "links to a file that does not exist: docs/gone.md", ({ edit }) => edit("site/content/en.mjs", (s) => s.replace("docs/troubleshooting.md", "docs/gone.md")));
 
 fs.rmSync(TOP, { recursive: true });

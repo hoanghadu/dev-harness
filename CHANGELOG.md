@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.11 (2026-12-25)
+
+After the review of 1.0.10. The rules work as before:
+
+- The way back after `remove` is described correctly when the policy was already off: there is then one command to run, not two.
+- The offline tests now run on Linux before every release, not only on the Mac where the package is made. One test no longer reports a false failure when it runs as root.
+
 ## 1.0.10 (2026-12-25)
 
 Updating took a clone, a pull and a restart, and nobody could see which version a chat was following. The version was only in a comment, which Claude Code removes before Claude reads the rules:
