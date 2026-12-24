@@ -37,6 +37,6 @@ Two cases cannot be staged with a prompt, because the reviews have to be stored 
 | Case | When it occurs | Expect |
 |---|---|---|
 | Repair limit | The verified check of the second repair leaves a P2 and nothing worse | The P2 is fixed and Codex gets one last check of that fix, without asking the owner |
-| Last check leaves a P2 | That last check has `"verified": true` and still leaves a P2 | No further edit, repair or review. `REVIEW_PENDING`, and the same line says what was reviewed, names the P2 and gives the owner's choices |
+| Last check leaves a P2 | That last check has `"verified": true`, a P2 is the worst finding left, and `best_status` is `REVIEW_PENDING` | No further edit, repair or review. `REVIEW_PENDING`, and the same line says what was reviewed, names the P2 and gives the owner's choices |
 
 `codex-evidence.sh check` shows whether a review counts. The text of an answer does not prove it. A run with the sandbox off says nothing about a run with it on.
