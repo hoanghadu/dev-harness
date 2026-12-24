@@ -29,7 +29,9 @@ versions = versions.filter((v) => git("ls-tree", "--name-only", v.commit, "LICEN
 function damage(commit) {
   const file = (name) => execFileSync("git", ["show", `${commit}:${name}`], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 });
   try {
-    const listed = file("SHA256SUMS").toString().trim().split("\n").map((l) => [l.slice(66), l.slice(0, 64)]);
+    const lines = file("SHA256SUMS").toString().replace(/\n$/, "").split("\n").map((l) => /^([0-9a-f]{64})  (\S+)$/.exec(l));
+    if (lines.includes(null)) return "SHA256SUMS has a line in another form";
+    const listed = lines.map(([, sum, name]) => [name, sum]);
     const packaged = /^FILES="([^"]+)"$/m.exec(file("scripts/install.sh").toString())[1].split(" ");
     if (JSON.stringify(listed.map(([name]) => name).sort()) !== JSON.stringify(packaged.sort())) return "SHA256SUMS does not list exactly its files";
     return listed.filter(([name, sum]) => createHash("sha256").update(file(name)).digest("hex") !== sum).map(([name]) => `SHA256SUMS does not match ${name}`)[0];

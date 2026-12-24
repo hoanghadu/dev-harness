@@ -12,6 +12,7 @@ permissions:
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: false
+  queue: max # otherwise a waiting run for the newest commit is dropped when an old one is rerun
 
 jobs:
   # Fails if something was not updated for the version in VERSION. Pull requests get these checks too, but publish nothing.

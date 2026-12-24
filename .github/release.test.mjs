@@ -66,6 +66,10 @@ console.log("PASS  a draft does not count as a release");
 commit(["1.0.2", "1.0.1", "1.0.0"], "e", false); commit(["1.0.3", "1.0.2", "1.0.1", "1.0.0"], "f");
 for (const mode of ["check", "publish"]) refused(mode, /Version 1\.0\.2 at [0-9a-f]{7}: SHA256SUMS does not match/);
 git("reset", "-q", "--hard", tip);
+commit(["1.0.2", "1.0.1", "1.0.0"], "e"); write("SHA256SUMS", fs.readFileSync(path.join(repo, "SHA256SUMS"), "utf8").replace("  rule", "XXrule")); git("commit", "-qam", "x");
+commit(["1.0.3", "1.0.2", "1.0.1", "1.0.0"], "f");
+for (const mode of ["check", "publish"]) refused(mode, /Version 1\.0\.2 at [0-9a-f]{7}: SHA256SUMS has a line in another form/);
+git("reset", "-q", "--hard", tip);
 console.log("PASS  a damaged version below the newest one stops everything");
 
 commit(["1.0.1", "1.0.0"], "d"); const before = fs.readFileSync(db, "utf8");
