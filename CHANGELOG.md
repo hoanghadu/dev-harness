@@ -6,7 +6,7 @@ After a release whose last small repair stayed unreviewed because the limit was 
 
 - If the check of the second repair round leaves a P2 but nothing worse, Claude fixes it and asks Codex for one last check. After that it stops.
 - If only P3 findings are left after a check, Claude names them and does not start another round.
-- A `REVIEW_PENDING` line says why: the review is missing, does not cover the final code, or left a finding open. It also names what the owner can choose.
+- A `REVIEW_PENDING` line says why: the review is missing or could not be verified, does not cover the final code, or left a finding open. It also names what the owner can choose.
 
 ## 1.0.8 (2026-12-25)
 

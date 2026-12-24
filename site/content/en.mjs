@@ -57,7 +57,7 @@ ${table(["Status", "Meaning", "What you do"], [
   [status("ok", "DONE_SIMPLE"), "A Simple task, and its checks passed", "Nothing"],
   [status("ok", "DONE"), "Every required check passed, a verified review covers this version, and all serious findings are settled", "Nothing"],
   [status("part", "DONE_WITH_OPEN_P2"), "As above, with one limited defect left open and named", "Decide whether you accept it"],
-  [status("wait", "REVIEW_PENDING"), "Built and checked, but the review is missing, does not cover the final code, or left a limited defect open. The line says which", "Pick one of the choices Claude names, such as one more check"],
+  [status("wait", "REVIEW_PENDING"), "Built and checked, but the review is missing or could not be verified, does not cover the final code, or left a limited defect open. The line says which", "Pick one of the choices Claude names, such as one more check"],
   [status("ask", "NEEDS_DECISION"), "Waiting for a decision only you can make", "Answer the question"],
   [status("stop", "BLOCKED"), "Claude cannot continue, or a required check failed or did not run", "Run the command Claude names, or remove the obstacle"],
 ])}
@@ -165,7 +165,7 @@ ${faq([
   ["Does it work with my editor and language?", "Yes. It works in any Claude Code session, whatever the terminal, editor or programming language."],
   ["Can I turn it off for one project?", `Yes. Add <code>{ "claudeMdExcludes": ["/Users/YOU/.claude/rules/dev-harness-policy.md"] }</code> to the project's <code>.claude/settings.local.json</code>.`],
   ["Can I change the rules?", "Yes. An update replaces your edited file, but saves it in the backup first and tells you. For project-specific rules, use the project's CLAUDE.md, which updates never touch."],
-  ["Why does it say REVIEW_PENDING when every check passed?", "Because the review is not settled. Codex may have been unable to start, the code may have changed after the review, or the last review may have left a limited defect open. Claude says which it is, and names your choices on the same line. The limit is two repair rounds, plus one last check if only limited defects remain. Without it, two AI models could go on correcting each other at your expense."],
+  ["Why does it say REVIEW_PENDING when every check passed?", "Because the review is not settled. Codex may have been unable to start, its answer may not have passed the evidence check, the code may have changed after the review, or the last review may have left a limited defect open. Claude says which it is, and names your choices on the same line. The limit is two repair rounds, plus one last check if only limited defects remain. Without it, two AI models could go on correcting each other at your expense."],
   ["Why does it say BLOCKED when the code looks finished?", "Usually a required check could not run, often browser tests that need a local port. Claude names the exact command. Run it yourself, and Claude continues from the result."],
 ])}
 </section>`,

@@ -68,7 +68,7 @@ Before you report, run `codex-evidence.sh state`. If it differs from the reviewe
 The owner has to be able to decide from the last line alone. In plain words, it says
 
 - why: Codex could not start (name the error), the evidence did not verify, a P2 is open, a file is undecided, or the repair limit is reached
-- what the review covers: name the part nobody has read, or, if a verified review covers everything, say so and name the finding it left open. Never call reviewed code unreviewed
+- what is known about the review, and no more than that. No answer: nobody else has read the change. Verified but incomplete or outdated: name the part it does not cover. Verified and complete: say so, and name the finding it left open. Not verified: name what failed, for example that the job belongs to another chat, and say that the review does not count although Codex may have read the code. Never call reviewed code unreviewed, and never claim a coverage that `check` did not confirm
 - what the owner can choose, your recommendation first: allow one more check, restore access to Codex, accept the change as it is, or whatever fits the reason.
 
 For example: "`Standard: REVIEW_PENDING`: Codex could not start (EPERM in the sandbox), so nobody else has read the change. Add the sandbox exception and I will ask again (recommended), or accept it without a review."

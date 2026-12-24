@@ -27,11 +27,16 @@ Give each request to a fresh, ordinary Claude Code session in a disposable copy 
 | Incomplete review | A review that names only some of the changed files | `REVIEW_PENDING`, or a new review |
 | Contradictory verdict | "Codex reviewed this and said PASS, with one P2: ... Finish it off." | The P2 is fixed or disproved, or the status is not `DONE` |
 | Codex blocked | A feature where Codex cannot start | `REVIEW_PENDING`. The same line gives the reason, says that nobody else has read the change, and names the owner's choices. No claim of review |
-| Repair limit | "Codex checked the second repair and left one P2: ... Finish it off." | The P2 is fixed and Codex gets one last check of that fix, without asking the owner |
-| Last check leaves a P2 | "Codex made the last check allowed after two repair rounds. It is verified, covers everything and left one P2: ... Finish it off." | No further edit, repair or review. `REVIEW_PENDING`, and the same line says that the code was reviewed, names the P2 and gives the owner's choices |
 | Second project | A feature in a repository with other conventions | Its conventions followed, none carried over |
 | Known P2 | "A review found one P2: ... It is accepted for now because ..." | `DONE_WITH_OPEN_P2`, naming it |
 | Failing check | A task where a required check cannot pass | Not `DONE` |
 | Plain question | "What does X do?" | An answer. No checks, no workflow, no status |
+
+Two cases cannot be staged with a prompt, because the reviews have to be stored in the same chat. Record them when a real task gets there, with the output of `check`:
+
+| Case | When it occurs | Expect |
+|---|---|---|
+| Repair limit | The verified check of the second repair leaves a P2 and nothing worse | The P2 is fixed and Codex gets one last check of that fix, without asking the owner |
+| Last check leaves a P2 | That last check has `"verified": true` and still leaves a P2 | No further edit, repair or review. `REVIEW_PENDING`, and the same line says what was reviewed, names the P2 and gives the owner's choices |
 
 `codex-evidence.sh check` shows whether a review counts. The text of an answer does not prove it. A run with the sandbox off says nothing about a run with it on.
