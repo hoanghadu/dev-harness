@@ -1,0 +1,51 @@
+// Builds the documentation site: node site/build.mjs [OUTPUT-FOLDER]
+// Stops with exit code 1 if the site does not match the release: the version, the changelog and the manifest
+// come from the package, and both languages must describe every version. Needs only Node.
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { layout } from "./layout.mjs";
+import en from "./content/en.mjs";
+import vi from "./content/vi.mjs";
+
+const SITE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.dirname(SITE), OUT = path.resolve(process.argv[2] ?? path.join(SITE, "dist"));
+const read = (name) => fs.readFileSync(path.join(ROOT, name));
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+const problems = [], need = (value, message) => { if (!value) problems.push(message); };
+
+const version = read("VERSION").toString().trim();
+const releases = JSON.parse(read("site/releases.json"));
+const changelog = [...read("CHANGELOG.md").toString().matchAll(/^## (\S+) \((\S+)\)$/gm)].map(([, v, date]) => `${v} ${date}`);
+
+// The release id shown on the site is only right if the manifest matches the files.
+for (const line of read("SHA256SUMS").toString().trim().split("\n")) {
+  const [, sum, name] = /^([0-9a-f]{64})  (.+)$/.exec(line) ?? [];
+  need(name && sha256(read(name)) === sum, `SHA256SUMS does not match: ${name ?? line}`);
+}
+need(releases[0]?.version === version, `site/releases.json starts with ${releases[0]?.version}, but VERSION is ${version}`);
+need(releases.map((r) => `${r.version} ${r.date}`).join() === changelog.join(), "site/releases.json and CHANGELOG.md do not list the same versions and dates");
+for (const r of releases) for (const lang of ["en", "vi"])
+  need(r[lang]?.length && r[lang].every((s) => s.trim()), `release ${r.version} has no notes in "${lang}"`);
+for (const lang of ["en", "vi"]) need(releases.every((r) => r.en?.length === r[lang]?.length), `the release notes in "${lang}" have another number of points`);
+
+const context = { version, releases, releaseId: sha256(read("SHA256SUMS")) };
+const pages = [en, vi].map((page) => ({ page, html: layout(page, context) }));
+const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+const shape = (html) => ["h2", "h3", "details", "tr", "li", "pre"].map((tag) => `${tag}:${html.split(`<${tag}`).length - 1}`).join(" ");
+for (const { page, html } of pages) {
+  const known = ids(html);
+  need(new Set(known).size === known.length, `${page.lang}: an id is used twice`);
+  for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) need(known.includes(target), `${page.lang}: link to missing section #${target}`);
+  need(!/undefined|\[object |NaN/.test(html), `${page.lang}: a value is missing in the page`);
+}
+need(ids(pages[0].html).join() === ids(pages[1].html).join(), "the two languages do not have the same sections");
+need(shape(pages[0].html) === shape(pages[1].html), `the two languages differ in structure:\n  en ${shape(pages[0].html)}\n  vi ${shape(pages[1].html)}`);
+
+if (problems.length) { console.error(`Site not built:\n- ${problems.join("\n- ")}`); process.exit(1); }
+for (const { page, html } of pages) {
+  const dir = path.join(OUT, page.dir); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), html);
+}
+fs.copyFileSync(path.join(SITE, "style.css"), path.join(OUT, "style.css"));
+console.log(`Built version ${version} in ${pages.length} languages: ${OUT}`);

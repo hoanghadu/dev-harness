@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.7 (2026-12-24)
+
+Documentation only. The rules and scripts work as in 1.0.6:
+
+- A website in English and Vietnamese explains the project, compares it with similar tools and answers common questions.
+- The README says why the project exists, and how to install it from GitHub.
+
 ## 1.0.6 (2026-12-24)
 
 After the pilot of 1.0.5, where a new table with private notes was treated as Standard and reported as `DONE` although the project's browser tests had not run:
