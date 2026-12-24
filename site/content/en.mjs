@@ -66,7 +66,7 @@ ${table(["Status", "Meaning", "What you do"], [
 ${table(["Level", "Meaning", "Example", "Effect on the status"], [
   [severity(0), "Data loss, a severe security problem, or a fundamentally wrong approach", "Opening the filter deletes users outside the chosen dates", "Never done: <code>BLOCKED</code> or <code>NEEDS_DECISION</code>"],
   [severity(1), "The main function is wrong, something important broke, or a significant security problem", "The list also shows users of other companies", "Never done: <code>BLOCKED</code> or <code>NEEDS_DECISION</code>"],
-  [severity(2), "A real defect with limited effect, or an important test is missing", "Users who signed up on the last day are missing", "Fixed or disproved before <code>DONE</code>. Otherwise <code>REVIEW_PENDING</code>, or <code>DONE_WITH_OPEN_P2</code> if it is left on purpose with a reason and the verdict is not <code>BLOCK</code>"],
+  [severity(2), "A real defect with limited effect, or an important test is missing", "Users who signed up on the last day are missing", "Fixed or disproved before <code>DONE</code>. While it is open, <code>REVIEW_PENDING</code> at best. Left on purpose with a reason, <code>DONE_WITH_OPEN_P2</code> at best"],
   [severity(3), "Minor", "Two variables have confusing names", "Does not hold back <code>DONE</code>"],
 ])}
 <p>Claude checks each finding against the code first. A finding that is proven wrong no longer counts. Optional ideas are marked as suggestions and have no level.</p>
@@ -77,7 +77,7 @@ ${table(["Verdict", "Meaning"], [
   ["<code>PASS_WITH_MINOR_NOTES</code>", "Only P3 findings"],
   ["<code>CHANGES_REQUIRED</code>", "The change caused a P1 or P2 that needs fixing"],
   ["<code>BLOCK</code>", "A P0, or the approach itself is wrong"],
-  ["<code>INCONCLUSIVE</code>", "Codex could not inspect the change, so the review does not settle anything"],
+  ["<code>INCONCLUSIVE</code>", "Codex could not inspect the change, so the status is <code>REVIEW_PENDING</code> at best"],
 ])}
 <h3>What a report looks like</h3>
 <figure class="report"><figcaption>Example</figcaption><p class="ask"><b>You</b>Let admins filter users by sign-up date.</p><div><b>Claude</b><dl><dt>Changed</dt><dd>A start and an end date above the user list. The end date is included in the results.</dd><dt>Checks</dt><dd>Unit tests, type check and browser tests passed.</dd><dt>Codex</dt><dd>One P2: users who signed up on the last day were missing. Fixed, with a test, and the repair was reviewed.</dd></dl><p class="end">Standard: ${status("ok", "DONE")}</p></div></figure>

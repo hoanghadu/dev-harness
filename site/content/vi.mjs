@@ -66,7 +66,7 @@ ${table(["Trạng thái", "Ý nghĩa", "Bạn cần làm gì"], [
 ${table(["Mức", "Ý nghĩa", "Ví dụ", "Ảnh hưởng tới trạng thái"], [
   [severity(0), "Mất dữ liệu, lỗ hổng bảo mật nặng, hoặc hướng làm sai từ gốc", "Mở bộ lọc thì người dùng nằm ngoài khoảng ngày bị xoá", "Không bao giờ được coi là xong: <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>"],
   [severity(1), "Chức năng chính sai, một phần quan trọng bị hỏng, hoặc có vấn đề bảo mật đáng kể", "Danh sách hiện cả người dùng của công ty khác", "Không bao giờ được coi là xong: <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>"],
-  [severity(2), "Lỗi có thật nhưng ảnh hưởng hạn chế, hoặc thiếu một test quan trọng", "Thiếu những người đăng ký vào ngày cuối", "Phải sửa hoặc chứng minh là sai thì mới được <code>DONE</code>. Nếu không thì là <code>REVIEW_PENDING</code>, hoặc <code>DONE_WITH_OPEN_P2</code> khi chủ động để lại, có nêu lý do và kết luận không phải là <code>BLOCK</code>"],
+  [severity(2), "Lỗi có thật nhưng ảnh hưởng hạn chế, hoặc thiếu một test quan trọng", "Thiếu những người đăng ký vào ngày cuối", "Phải sửa hoặc chứng minh là sai thì mới được <code>DONE</code>. Khi còn để ngỏ, tốt nhất chỉ là <code>REVIEW_PENDING</code>. Nếu chủ động để lại và nêu lý do, tốt nhất là <code>DONE_WITH_OPEN_P2</code>"],
   [severity(3), "Lỗi nhỏ", "Hai biến có tên dễ nhầm", "Không cản trở <code>DONE</code>"],
 ])}
 <p>Claude luôn đối chiếu từng phát hiện với code trước. Phát hiện đã được chứng minh là sai thì không còn tính. Ý tưởng tuỳ chọn được ghi là gợi ý và không có mức.</p>
@@ -77,7 +77,7 @@ ${table(["Kết luận", "Ý nghĩa"], [
   ["<code>PASS_WITH_MINOR_NOTES</code>", "Chỉ có phát hiện mức P3"],
   ["<code>CHANGES_REQUIRED</code>", "Thay đổi này gây ra lỗi P1 hoặc P2 cần sửa"],
   ["<code>BLOCK</code>", "Có lỗi P0, hoặc bản thân hướng làm đã sai"],
-  ["<code>INCONCLUSIVE</code>", "Codex không xem được thay đổi, nên review chưa giải quyết được gì"],
+  ["<code>INCONCLUSIVE</code>", "Codex không xem được thay đổi, nên trạng thái tốt nhất chỉ là <code>REVIEW_PENDING</code>"],
 ])}
 <h3>Một báo cáo trông ra sao</h3>
 <figure class="report"><figcaption>Ví dụ</figcaption><p class="ask"><b>Bạn</b>Cho admin lọc người dùng theo ngày đăng ký.</p><div><b>Claude</b><dl><dt>Thay đổi</dt><dd>Thêm ngày bắt đầu và ngày kết thúc phía trên danh sách người dùng. Kết quả tính cả ngày kết thúc.</dd><dt>Kiểm tra</dt><dd>Unit test, kiểm tra kiểu và test trình duyệt đều đạt.</dd><dt>Codex</dt><dd>Một lỗi P2: thiếu người đăng ký vào ngày cuối. Đã sửa, có thêm test, và phần sửa đã được review.</dd></dl><p class="end">Standard: ${status("ok", "DONE")}</p></div></figure>
