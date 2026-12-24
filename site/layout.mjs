@@ -1,5 +1,6 @@
 // The parts both languages share. Texts come from content/*.mjs.
 export const URL_BASE = "https://hoanghadu.github.io/dev-harness/";
+// The repository is private: name it in the install command, but do not link to it.
 export const REPO = "https://github.com/hoanghadu/dev-harness";
 
 export const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -46,7 +47,7 @@ export function layout(page, { version, releases, releaseId }) {
 <header class="band">
 <a class="name" href="#main">DevHarness Policy</a>
 <nav aria-label="${t.nav}">${page.nav.map(([id, text]) => `<a href="#${id}">${text}</a>`).join("")}</nav>
-<p class="tools"><a href="${other}" lang="${t.otherLang}" hreflang="${t.otherLang}">${t.other}</a><a href="${REPO}">GitHub</a></p>
+<p class="tools"><a href="${other}" lang="${t.otherLang}" hreflang="${t.otherLang}">${t.other}</a></p>
 </header>
 <main id="main">
 <section class="hero band">
@@ -58,10 +59,9 @@ ${page.body}
 <section class="band" id="releases"><h2>${t.releases}</h2>
 <p>${t.releasesIntro}</p>
 <p>${t.releaseId} ${version}: <code>${releaseId}</code></p>
-<div class="history">${history}</div>
-<p>${link(`${REPO}/blob/main/CHANGELOG.md`, t.changelog)}</p></section>
+<div class="history">${history}</div></section>
 </main>
-<footer class="band"><p>DevHarness Policy ${version}</p><p>${link(REPO, t.source)} · ${link(`${REPO}/issues`, t.issues)}</p></footer>
+<footer class="band"><p>DevHarness Policy ${version}</p><p>© 2026 Henry Hoang · ${t.licence}</p></footer>
 <script>
 {
   const say = ${JSON.stringify({ copy: t.copy, copied: t.copied, failed: t.failed })};

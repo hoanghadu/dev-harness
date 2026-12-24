@@ -12,6 +12,8 @@ The owner requires it. A changed package file means a new version, never the sam
 4. Update `README.md` if the introduction, installation or commands changed.
 5. Regenerate the manifest last, in its present order: `awk '{print $2}' SHA256SUMS | xargs shasum -a 256 > sums.tmp && mv sums.tmp SHA256SUMS`
 
+The repository is private and the site is public, so the site names files of the package but never links to the repository; the build checks this. If the owner makes the repository public, change the access notes in "Get started" and the Q&A.
+
 A push to `main` publishes the site through `.github/workflows/pages.yml`.
 
 ## Checks

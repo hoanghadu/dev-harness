@@ -5,8 +5,8 @@ export default {
   title: "DevHarness Policy: Claude Code làm trọn việc, Codex review độc lập",
   description: "Bộ quy tắc phát triển phần mềm cho Claude Code. Claude lo công việc từ yêu cầu đến báo cáo, Codex review độc lập, còn bạn quyết định về sản phẩm và rủi ro.",
   ui: { skip: "Tới nội dung chính", nav: "Các phần", other: "English", otherLang: "en", start: "Cài đặt", version: "Phiên bản", releases: "Các phiên bản",
-    releasesIntro: "Trang này được dựng lại theo từng bản phát hành, nên luôn mô tả phiên bản mới nhất.", releaseId: "Release id của bản", changelog: "Nhật ký thay đổi đầy đủ (tiếng Anh)",
-    source: "Mã nguồn", issues: "Báo lỗi", copy: "Sao chép", copied: "Đã chép", failed: "Hãy chép tay" },
+    releasesIntro: "Trang này được dựng lại theo từng bản phát hành, nên luôn mô tả phiên bản mới nhất.", releaseId: "Release id của bản",
+    licence: "Giấy phép MIT", copy: "Sao chép", copied: "Đã chép", failed: "Hãy chép tay" },
   nav: [["why", "Vì sao"], ["how", "Cách hoạt động"], ["compare", "So sánh"], ["start", "Bắt đầu"], ["faq", "Hỏi đáp"], ["releases", "Phiên bản"]],
   headline: "Claude Code làm việc. Codex kiểm tra. Bạn quyết định điều quan trọng.",
   lead: `<p>DevHarness Policy là bộ quy tắc cho Claude Code. Bạn chỉ cần nói điều mình muốn bằng lời thường. Claude chọn quy trình vừa đủ với mức rủi ro, viết và kiểm thử, nhờ một mô hình AI thứ hai review, rồi báo lại trung thực kết quả đang ở đâu.</p>`,
@@ -90,12 +90,13 @@ ${table(["Công cụ", "Là gì", "Công việc được review ra sao", "Nên c
 <li><strong>Review tốn thời gian và hạn mức</strong> của cả hai gói thuê bao, và không có phương án tự thay thế khi một bên hết hạn mức.</li>
 <li><strong>Nó dành cho Claude Code đi cùng Codex.</strong> Các AI agent khác không được hỗ trợ.</li>
 </ul>
-<p>${link(`${REPO}/blob/main/LIMITATIONS.md`, "Toàn bộ giới hạn đã biết (tiếng Anh)")}</p>
+<p>Toàn bộ giới hạn đã biết nằm trong <code>LIMITATIONS.md</code> của gói (tiếng Anh).</p>
 </section>
 
 <section class="band" id="start"><h2>Bắt đầu sử dụng</h2>
 <h3>1. Bạn cần có</h3>
 <ul>
+<li>Quyền truy cập repo. Repo hiện ở chế độ riêng tư, nên chủ repo cần mời tài khoản GitHub của bạn</li>
 <li>Claude Code, Node và Git, trên macOS hoặc Linux</li>
 <li>Plugin Codex chính thức, với Codex đã đăng nhập. Trong Claude Code:</li>
 </ul>
@@ -107,7 +108,7 @@ ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 <h3>3. Cho Codex chạy ngoài sandbox, nếu bạn bật sandbox</h3>
 <p>Khi sandbox của Claude Code đang bật, Codex không khởi động được và việc cần review sẽ kết thúc ở <code>REVIEW_PENDING</code>. Bạn có thể cho phép theo từng dự án bằng cách gộp đoạn này vào <code>.claude/settings.local.json</code>:</p>
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
-<p>Lệnh khớp mẫu này sẽ chạy với toàn bộ quyền của bạn. Hãy ${link(`${REPO}/blob/main/docs/sandbox-compatibility.md`, "đọc kỹ điều bạn chấp nhận (tiếng Anh)")} trước khi thêm.</p>
+<p>Lệnh khớp mẫu này sẽ chạy với toàn bộ quyền của bạn. Hãy đọc kỹ điều bạn chấp nhận trong <code>docs/sandbox-compatibility.md</code> (tiếng Anh) trước khi thêm.</p>
 <h3>4. Đưa ra yêu cầu</h3>
 <p>Mở một chat mới, vì các chat cũ vẫn dùng quy tắc cũ, rồi viết điều bạn muốn:</p>
 ${table(["Bạn viết", "Điều sẽ diễn ra"], [
@@ -118,7 +119,7 @@ ${table(["Bạn viết", "Điều sẽ diễn ra"], [
   ["“Hàm này làm gì?”", "Chỉ có câu trả lời, không kèm quy trình nào"],
 ])}
 <h3>5. Bổ sung thông tin của dự án (tuỳ chọn)</h3>
-<p>Chép những phần cần thiết từ ${link(`${REPO}/blob/main/templates/project-guardrails.md`, "mẫu dành cho dự án")} vào CLAUDE.md hoặc AGENTS.md của dự án: cần chạy kiểm tra nào, dữ liệu nào nhạy cảm, việc nào luôn cần bạn đồng ý. Với những vấn đề của dự án, các chỉ dẫn này được ưu tiên.</p>
+<p>Chép những phần cần thiết từ <code>templates/project-guardrails.md</code> vào CLAUDE.md hoặc AGENTS.md của dự án: cần chạy kiểm tra nào, dữ liệu nào nhạy cảm, việc nào luôn cần bạn đồng ý. Với những vấn đề của dự án, các chỉ dẫn này được ưu tiên.</p>
 <h3>Các lệnh thường dùng</h3>
 ${table(["Mục đích", "Lệnh"], [
   ["Kiểm tra bản cài đặt", "<code>sh ~/dev-harness-policy/scripts/install.sh verify</code>"],
@@ -127,11 +128,12 @@ ${table(["Mục đích", "Lệnh"], [
   ["Xem các trạng thái đã lưu", "<code>sh ~/dev-harness-policy/scripts/install.sh backups</code>"],
   ["Gỡ bỏ", "<code>sh ~/dev-harness-policy/scripts/install.sh remove</code>"],
 ])}
-<p>${link(`${REPO}/blob/main/docs/troubleshooting.md`, "Xử lý sự cố (tiếng Anh)")} · ${link(`${REPO}/blob/main/docs/rollback.md`, "Quay về trạng thái trước (tiếng Anh)")}</p>
+<p>Trong <code>~/dev-harness-policy/docs</code> có <code>troubleshooting.md</code> để xử lý sự cố và <code>rollback.md</code> để quay về trạng thái trước (tiếng Anh).</p>
 </section>
 
 <section class="band tint" id="faq"><h2>Hỏi và đáp</h2>
 ${faq([
+  ["Tôi có lấy được code không, và được dùng thế nào?", "Repo ở chế độ riêng tư, nên bạn cần được chủ repo mời. Code theo giấy phép MIT: ai nhận được một bản đều có thể dùng, sửa và chia sẻ lại, miễn là giữ kèm ghi chú bản quyền và nội dung giấy phép."],
   ["Tôi có cần cả tài khoản Claude lẫn Codex không?", "Để dùng trọn quy trình thì cần cả hai. Nếu không có Codex, việc ở chế độ Simple vẫn chạy bình thường, còn việc cần review sẽ kết thúc ở <code>REVIEW_PENDING</code>."],
   ["Nó có làm chậm các việc nhỏ không?", "Hầu như không. Việc ở chế độ Simple chỉ gồm sửa, một kiểm tra đúng chỗ và báo cáo. Câu hỏi thông thường thì nhận câu trả lời thông thường."],
   ["Sao không để Claude tự review code của mình?", "Claude vẫn tự kiểm tra. Nhưng người review có cùng giả định với người viết thường bỏ sót cùng một chỗ. Một mô hình khác không phải là bảo đảm, chỉ là một góc nhìn độc lập hơn."],

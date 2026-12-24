@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { layout } from "./layout.mjs";
+import { REPO, layout } from "./layout.mjs";
 import en from "./content/en.mjs";
 import vi from "./content/vi.mjs";
 
@@ -37,6 +37,7 @@ for (const { page, html } of pages) {
   const known = ids(html);
   need(new Set(known).size === known.length, `${page.lang}: an id is used twice`);
   for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) need(known.includes(target), `${page.lang}: link to missing section #${target}`);
+  need(!html.includes(`href="${REPO}`), `${page.lang}: links to the private repository, which readers cannot open`);
   need(!/undefined|\[object |NaN/.test(html), `${page.lang}: a value is missing in the page`);
 }
 need(ids(pages[0].html).join() === ids(pages[1].html).join(), "the two languages do not have the same sections");
