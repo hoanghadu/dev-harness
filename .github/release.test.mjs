@@ -1,6 +1,7 @@
 // Tests release.mjs in a temporary repository with a stand-in for gh. Nothing is sent to GitHub: node .github/release.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,10 +9,10 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "release.mjs");
 const top = fs.mkdtempSync(path.join(os.tmpdir(), "dhp-release-")), repo = path.join(top, "repo"), bin = path.join(top, "bin"), db = path.join(top, "releases.json");
-fs.mkdirSync(path.join(repo, "site"), { recursive: true }); fs.mkdirSync(bin); fs.writeFileSync(db, "{}");
+fs.mkdirSync(path.join(repo, "site"), { recursive: true }); fs.mkdirSync(path.join(repo, "scripts")); fs.mkdirSync(bin); fs.writeFileSync(db, "{}");
 fs.writeFileSync(path.join(bin, "gh"), `#!${process.execPath}
 const fs = require("fs"), db = ${JSON.stringify(db)}, all = JSON.parse(fs.readFileSync(db)), [, what, tag, ...rest] = process.argv.slice(2), after = (n) => rest[rest.indexOf(n) + 1];
-if (what === "list") console.log(JSON.stringify(Object.keys(all).map((tagName) => ({ tagName }))));
+if (what === "list") console.log(JSON.stringify(Object.entries(all).map(([tagName, r]) => ({ tagName, isDraft: Boolean(r.draft) }))));
 else if (what === "view") console.log(JSON.stringify({ body: all[tag].body }));
 else {
   const body = fs.readFileSync(0, "utf8");
@@ -25,20 +26,22 @@ const call = (cmd, ...args) => spawnSync(cmd, args, { cwd: repo, env, encoding: 
 const git = (...args) => { const r = call("git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 const release = (mode) => call(process.execPath, SCRIPT, mode);
 const write = (f, text) => fs.writeFileSync(path.join(repo, f), text);
-const commit = (list, sums) => {
-  write("VERSION", `${list[0]}\n`); write("SHA256SUMS", sums);
+const commit = (list, text, manifest = true) => {
+  write("VERSION", `${list[0]}\n`); write("rule", text); write("scripts/install.sh", 'FILES="VERSION rule scripts/install.sh"\n');
+  if (manifest) write("SHA256SUMS", ["VERSION", "rule", "scripts/install.sh"].map((f) => `${createHash("sha256").update(fs.readFileSync(path.join(repo, f))).digest("hex")}  ${f}\n`).join(""));
   write("CHANGELOG.md", `# Changelog\n\n${list.map((v) => `## ${v} (2026-01-01)\n\n- Change in ${v}.\n`).join("\n")}`);
   write("site/releases.json", JSON.stringify(list.map((version) => ({ version, vi: [`Thay đổi trong ${version}.`] }))));
   write("other", String(Math.random())); git("add", "-A"); git("commit", "-qm", "x"); return git("rev-parse", "HEAD");
 };
 const releases = () => JSON.parse(fs.readFileSync(db, "utf8"));
 
-git("init", "-q");
+git("init", "-q", "-b", "main"); git("remote", "add", "origin", repo);
+commit(["0.9.0"], "no licence yet"); write("LICENSE", "MIT");
 commit(["1.0.0"], "a"); const first = commit(["1.0.0"], "b"), second = commit(["1.0.1", "1.0.0"], "c");
 let r = release("publish"); assert.equal(r.status, 0, r.stderr);
 assert.deepEqual(Object.entries(releases()).map(([tag, x]) => [tag, x.target, x.latest]), [["v1.0.0", first, false], ["v1.0.1", second, true]], "every version at its last commit, only the newest is the latest");
 assert.match(releases()["v1.0.1"].body, /^- Change in 1\.0\.1\.\n[^]*- Thay đổi trong 1\.0\.1\.\n[^]*`[0-9a-f]{64}`/); assert.doesNotMatch(releases()["v1.0.1"].body, /1\.0\.0/);
-console.log("PASS  creates a release for every version in the history");
+console.log("PASS  creates a release for every version that has a licence");
 
 for (const [tag, x] of Object.entries(releases())) git("tag", tag, x.target);
 r = release("publish"); assert.equal(r.status, 0, r.stderr); assert.doesNotMatch(r.stdout, /created|corrected/);
@@ -50,6 +53,20 @@ console.log("PASS  corrects notes that differ");
 
 commit(["1.0.1", "1.0.0"], "c"); assert.equal(release("check").status, 0);
 console.log("PASS  a change outside the package needs no new version");
+
+const refused = (mode, message) => { const before = fs.readFileSync(db, "utf8"), r = release(mode); assert.equal(r.status, 1, r.stdout); assert.match(r.stderr, message); assert.equal(fs.readFileSync(db, "utf8"), before, "something was changed on GitHub"); };
+const tip = git("rev-parse", "HEAD");
+git("checkout", "-q", "--detach", first); refused("publish", /main has a newer commit/); git("checkout", "-q", "main");
+console.log("PASS  a rerun of an old commit publishes nothing");
+
+const kept = fs.readFileSync(db, "utf8"), drafted = releases(); drafted["v1.0.1"].draft = true; fs.writeFileSync(db, JSON.stringify(drafted));
+refused("publish", /v1\.0\.1 exists only as a draft/); drafted["v1.0.1"].body = "old"; fs.writeFileSync(db, JSON.stringify(drafted)); refused("publish", /only as a draft/); fs.writeFileSync(db, kept);
+console.log("PASS  a draft does not count as a release");
+
+commit(["1.0.2", "1.0.1", "1.0.0"], "e", false); commit(["1.0.3", "1.0.2", "1.0.1", "1.0.0"], "f");
+for (const mode of ["check", "publish"]) refused(mode, /Version 1\.0\.2 at [0-9a-f]{7}: SHA256SUMS does not match/);
+git("reset", "-q", "--hard", tip);
+console.log("PASS  a damaged version below the newest one stops everything");
 
 commit(["1.0.1", "1.0.0"], "d"); const before = fs.readFileSync(db, "utf8");
 for (const mode of ["check", "publish"]) { r = release(mode); assert.equal(r.status, 1); assert.match(r.stderr, /1\.0\.1 is already released with other package files/); }

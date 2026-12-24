@@ -58,6 +58,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Stop if this is a rerun and main has moved on
+        run: |
+          tip=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          [ "$tip" = "$GITHUB_SHA" ] || { echo "::error::main has a newer commit. Its own run publishes the website."; exit 1; }
       - id: deployment
         uses: actions/deploy-pages@v5
       - name: The live pages show the new version
