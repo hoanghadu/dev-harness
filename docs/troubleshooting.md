@@ -1,0 +1,19 @@
+# Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| No status at the end of a task | Open a new session, then run `install.sh verify` |
+| Always `REVIEW_PENDING`, with `EPERM` or `Operation not permitted` | The sandbox exception is missing, or the command did not match it, for example because of a heredoc. See sandbox-compatibility.md |
+| Always `REVIEW_PENDING`, with a login message | Run `codex login status` in Terminal. Inside the sandbox this command fails even when you are logged in |
+| `check` says no job carries the ID | `check` ran in another folder than the review was sent from, the chat was closed, or Codex never started |
+| `check` says the code is not the code that was reviewed | Something changed after the review. Ask for a `repair` review of that change. If no file changed, look for a commit or a partly staged file, which count too, or a sandbox that was switched on or off: inside it, the size and time of files such as `.env.example` are hidden. Undo that, or ask for a new review |
+| `BLOCKED` because browser tests or a local server could not run | The sandbox does not let Claude open a local port. Leave it on, and run the command that Claude names yourself, in Terminal or as `! command` in the chat. Claude continues from the result |
+| `check` is verified, but says `REVIEW_PENDING` | `held_back_by` says why: files nobody read, an open P2 without a reason, or an answer that cannot be read reliably |
+| `check` says the reviewer does not list changed files | The review left out part of the change. Ask again with a new request |
+| `check` says the review scope is not the one requested | Repeat `--base` and `--skip` exactly as `request` printed them |
+| `request` says nothing differs | The work is committed. Name the branch or commit it started from with `--base` |
+| `request` reports unresolved merge conflicts | Finish the merge first: edit the files, mark each with `git add` or `git rm`, then ask again |
+| `state` fails | It names the Git command or file. A failed fingerprint is never evidence |
+| `verify` fails after an update | Run `install` again |
+| More reviews than expected | Keep the plugin's own review gate off: `/codex:setup --disable-review-gate` |
+| Two workflows compete | Look for another workflow in the project's `.claude` folder and in `~/.claude/CLAUDE.md` |

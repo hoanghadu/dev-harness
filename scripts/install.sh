@@ -1,0 +1,264 @@
+#!/bin/sh
+# DevHarness Policy installer. Usage:
+#   install.sh install | verify [release-id] | disable | remove | restore BACKUP | backups
+#
+# It manages only the files in $FILES below $HOME/dev-harness-policy, and the active rule
+# $HOME/.claude/rules/dev-harness-policy.md. Every change first saves a verified backup in
+# $HOME/dev-harness-policy-backups (private to you). It never follows links and never deletes
+# a file it does not manage.
+# Exit codes: 0 success, 1 failed or incomplete, 2 wrong usage, 3 conflict (nothing changed).
+set -eu
+LC_ALL=C; export LC_ALL
+
+# The package inventory. The manifest is checked against this list, not the other way round.
+FILES="ARCHITECTURE.md CHANGELOG.md LIMITATIONS.md README.md VERSION docs/installation.md docs/rollback.md docs/sandbox-compatibility.md docs/troubleshooting.md rules/development.md rules/planning.md rules/review.md scripts/codex-evidence.mjs scripts/codex-evidence.sh scripts/install.sh templates/project-guardrails.md tests/acceptance-cases.md tests/run.mjs"
+PKG=dev-harness-policy
+RULE=.claude/rules/dev-harness-policy.md
+STORE=dev-harness-policy-backups
+
+say() { printf '%s\n' "$*"; }
+die() { say "Stopped: $*" >&2; exit 1; }
+if command -v sha256sum >/dev/null 2>&1; then hasher() { sha256sum; }
+elif command -v shasum >/dev/null 2>&1; then hasher() { shasum -a 256; }
+else die "shasum or sha256sum is required"; fi
+sum() { # hash of an ordinary file; fails if it cannot be read
+  [ -r "$1" ] || return 1
+  s=$(hasher < "$1") || return 1
+  s=${s%% *}; [ ${#s} -eq 64 ] || return 1; printf '%s' "$s"
+}
+mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+managed() { for m in $FILES SHA256SUMS; do say "$PKG/$m"; done; say "$RULE"; }
+is_managed() { for m in $(managed); do [ "$m" != "$1" ] || return 0; done; return 1; }
+in_package() { for m in $FILES; do [ "$m" != "$1" ] || return 0; done; return 1; }
+right_mode() { case $1 in *.sh) printf 755 ;; *) printf 644 ;; esac; }
+
+# ---- path safety: every folder between $home and a file must be a real folder you own
+unsafe() { # relative path -> prints the reason and succeeds if the path is unsafe
+  p=$home; rest=$1
+  while [ "${rest#*/}" != "$rest" ]; do
+    p="$p/${rest%%/*}"; rest=${rest#*/}
+    if [ -L "$p" ]; then say "$p is a link"; return 0; fi
+    [ -e "$p" ] || return 1
+    if [ ! -d "$p" ]; then say "$p is not a folder"; return 0; fi
+    if [ ! -O "$p" ]; then say "$p belongs to another user"; return 0; fi
+  done
+  p="$p/$rest"
+  if [ -L "$p" ]; then say "$p is a link"; return 0; fi
+  if [ -e "$p" ] && [ ! -f "$p" ]; then say "$p is not an ordinary file"; return 0; fi
+  if [ -e "$p" ] && [ ! -O "$p" ]; then say "$p belongs to another user"; return 0; fi
+  return 1
+}
+require_safe() { if why=$(unsafe "$1"); then die "$why. Nothing was written to it."; fi; }
+state() { # "-" if absent, otherwise hash:mode
+  if [ ! -e "$home/$1" ]; then printf -- -; return 0; fi
+  c=$(sum "$home/$1") && a=$(mode "$home/$1") || die "cannot read $home/$1"
+  printf '%s:%s' "$c" "$a"
+}
+version_here() { # installed version, read only if the path is safe
+  if unsafe "$PKG/VERSION" >/dev/null || [ ! -f "$home/$PKG/VERSION" ]; then say unknown; else cat "$home/$PKG/VERSION"; fi
+}
+
+# ---- manifest: exact inventory, valid hashes, ordinary files, matching contents
+check_package() { # folder -> prints problems, fails if there are any
+  root=$1; bad=0; seen=" "
+  problem() { say "  $*"; bad=1; }
+  if [ -L "$root/SHA256SUMS" ] || [ ! -f "$root/SHA256SUMS" ]; then say "  SHA256SUMS is missing or not an ordinary file"; return 1; fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    h=${line%%  *}; f=${line#*  }
+    case $h in *[!0-9a-f]*|'') problem "malformed checksum line: $line"; continue ;; esac
+    [ ${#h} -eq 64 ] && [ "$h  $f" = "$line" ] || { problem "malformed checksum line: $line"; continue; }
+    case $f in /*|..|../*|*/..|*/../*) problem "unsafe path in manifest: $f"; continue ;; esac
+    in_package "$f" || { problem "unexpected entry: $f"; continue; }
+    case $seen in *" $f "*) problem "duplicate entry: $f"; continue ;; esac
+    seen="$seen$f "
+    d=$(dirname "$f")
+    if [ -L "$root/$d" ] || [ -L "$root/$f" ] || { [ -e "$root/$f" ] && [ ! -f "$root/$f" ]; }; then problem "not an ordinary file: $f"
+    elif [ ! -e "$root/$f" ]; then problem "missing file: $f"
+    elif ! got=$(sum "$root/$f"); then problem "cannot read: $f"
+    elif [ "$got" != "$h" ]; then problem "changed file: $f"; fi
+  done < "$root/SHA256SUMS"
+  for f in $FILES; do case $seen in *" $f "*) ;; *) problem "missing from manifest: $f" ;; esac; done
+  return $bad
+}
+listed() { # expected hash of an installed file, used only to recognise unedited files
+  ! unsafe "$PKG/SHA256SUMS" >/dev/null && [ -f "$home/$PKG/SHA256SUMS" ] || return 0
+  awk -v f="$1" '$2 == f { print $1; exit }' "$home/$PKG/SHA256SUMS" 2>/dev/null || true
+}
+
+# ---- one engine for install, disable, remove and restore
+# $plan holds "path<TAB>wanted state<TAB>state when the decision was made<TAB>source file".
+# Nothing is replaced unless it is still in the state the decision was based on.
+add() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$plan"; }
+
+make_backup() { # label version; saves only the files that will change
+  require_safe "$STORE/x"
+  id="$(date -u +%Y%m%dT%H%M%SZ)-$1-$$"
+  bdir="$home/$STORE/$id"
+  ( umask 077; mkdir -p "$home/$STORE"; mkdir "$bdir" "$bdir/files" ) || die "could not create the backup folder $bdir"
+  { say "format 2"; say "action $1"; say "from $(version_here)"; say "to $2"; say "created $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > "$bdir/record"
+  while IFS="$tab" read -r r want was from; do
+    [ "$(state "$r")" = "$was" ] || die "$home/$r was changed just now. Nothing was changed by this command."
+    [ "$was" != "$want" ] || continue
+    if [ "$was" != - ]; then
+      ( umask 077; mkdir -p "$bdir/files/$(dirname "$r")" )
+      cp -p "$home/$r" "$bdir/files/$r" || die "backup failed for $r; nothing was changed"
+      [ "$(sum "$bdir/files/$r")" = "${was%:*}" ] || die "backup of $r does not match; nothing was changed"
+    fi
+    say "file $was $want $r" >> "$bdir/record"
+  done < "$plan"
+  say "files $(grep -c '^file ' "$bdir/record")" >> "$bdir/record"
+  say "verified yes" >> "$bdir/record"
+  sum "$bdir/record" > "$bdir/record.sha256"
+}
+
+apply() { # label version
+  while IFS="$tab" read -r r want was from; do require_safe "$r"; done < "$plan"
+  changed=0; todo=0
+  while IFS="$tab" read -r r want was from; do [ "$(state "$r")" = "$want" ] || todo=$((todo + 1)); done < "$plan"
+  [ "$todo" -gt 0 ] || return 0
+  make_backup "$1" "$2"
+  hint="Partly done. To go back: sh $0 restore $id"
+  while IFS="$tab" read -r r want was from; do
+    [ "$was" != "$want" ] || continue
+    if why=$(unsafe "$r"); then die "$why. $hint"; fi
+    if [ "$want" = - ]; then
+      [ "$(state "$r")" = "$was" ] || die "$home/$r was changed by someone else just now, so it was left alone. $hint"
+      rm "${home:?}/${r:?}" || die "could not remove $r. $hint"
+    else
+      mkdir -p "$(dirname "$home/$r")" || die "could not create a folder for $r. $hint"
+      tmp=$(mktemp "$(dirname "$home/$r")/.dhp.XXXXXX") || die "could not write next to $r. $hint"
+      if ! cp "$from" "$tmp" || ! chmod "${want#*:}" "$tmp" || [ "$(sum "$tmp")" != "${want%:*}" ]; then die "could not write $r. $hint"; fi
+      # Last look before replacing: catches a link or an edit that appeared meanwhile.
+      if why=$(unsafe "$r"); then die "$why. $hint"; fi
+      [ "$(state "$r")" = "$was" ] || die "$home/$r was changed by someone else just now, so it was left alone. $hint"
+      mv -f "$tmp" "$home/$r" || die "could not replace $r. $hint"
+      tmp=
+    fi
+    changed=$((changed + 1))
+  done < "$plan"
+  while IFS="$tab" read -r r want was from; do [ "$(state "$r")" = "$want" ] || die "$r is not as expected. $hint"; done < "$plan"
+}
+tidy() { # remove empty package folders only
+  for d in docs rules scripts templates tests; do [ -L "$home/$PKG/$d" ] || rmdir "$home/$PKG/$d" 2>/dev/null || true; done
+  [ -L "$home/$PKG" ] || rmdir "$home/$PKG" 2>/dev/null || true
+}
+
+do_install() {
+  check_package "$src" || die "this package is damaged. Nothing was changed."
+  version=$(cat "$src/VERSION")
+  for r in $(managed); do require_safe "$r"; done
+  edited=
+  for r in $(managed); do
+    case $r in "$RULE") f=rules/development.md ;; *) f=${r#"$PKG"/} ;; esac
+    now=$(state "$r"); new=$(sum "$src/$f")
+    add "$r" "$new:$(right_mode "$f")" "$now" "$src/$f"
+    [ "$f" != SHA256SUMS ] || continue
+    [ "$now" = - ] || [ "${now%:*}" = "$new" ] || [ "${now%:*}" = "$(listed "$f")" ] || edited="$edited $r"
+  done
+  apply install "$version"
+  check_package "$home/$PKG" || die "installation is incomplete"
+  for e in $edited; do say "You had edited $e. Your version is saved in $bdir/files/$e"; done
+  say "Installed version $version, $changed file(s) changed. Release id $(sum "$home/$PKG/SHA256SUMS")"
+  [ "$changed" -eq 0 ] || { say "Backup: $id"; say "Open a new Claude session to use it."; }
+}
+
+do_verify() {
+  ok=1
+  for r in $(managed); do if why=$(unsafe "$r"); then say "  $why"; ok=0; fi; done
+  if [ $ok -eq 1 ]; then
+    if [ ! -d "$home/$PKG" ]; then say "  $home/$PKG is missing"; ok=0
+    else check_package "$home/$PKG" || ok=0; fi
+    for f in $FILES; do case $f in *.sh) [ ! -f "$home/$PKG/$f" ] || [ -x "$home/$PKG/$f" ] || { say "  not executable: $f"; ok=0; } ;; esac; done
+    if [ ! -f "$home/$RULE" ]; then say "  the active rule is missing: the policy is off"; ok=0
+    elif ! cmp -s "$home/$PKG/rules/development.md" "$home/$RULE"; then say "  the active rule differs from the package"; ok=0; fi
+  fi
+  [ $ok -eq 1 ] || { say "Verification failed" >&2; exit 1; }
+  got=$(sum "$home/$PKG/SHA256SUMS")
+  if [ -n "${1:-}" ] && [ "$1" != "$got" ]; then say "Intact, but this is release $got, not $1" >&2; exit 1; fi
+  say "Verified version $(cat "$home/$PKG/VERSION"), active rule matches. Release id $got"
+}
+
+do_disable() {
+  require_safe "$RULE"; add "$RULE" - "$(state "$RULE")" ''
+  apply disable "$(version_here)"
+  if [ "$changed" -eq 0 ]; then say "The policy was already off."; else say "The policy is off for new sessions. Backup: $id"; fi
+}
+
+do_remove() {
+  require_safe "$RULE"; add "$RULE" - "$(state "$RULE")" ''
+  # The rule goes first and on its own, so a problem in the package folder cannot keep it active.
+  apply remove-rule none; [ "$changed" -eq 0 ] || say "The policy is off for new sessions. Backup: $id"
+  : > "$plan"; left=0
+  for r in $(managed); do
+    [ "$r" != "$RULE" ] || continue
+    if why=$(unsafe "$r"); then say "Left in place: $why"; left=1; continue; fi
+    now=$(state "$r"); [ "$now" != - ] || continue
+    f=${r#"$PKG"/}
+    if [ "$f" = SHA256SUMS ] || [ "${now%:*}" = "$(listed "$f")" ]; then add "$r" - "$now" ''
+    else say "Kept your edited $home/$r"; left=1; fi
+  done
+  if [ -s "$plan" ]; then apply remove none; [ "$changed" -eq 0 ] || say "Package files removed. Backup: $id"; fi
+  tidy
+  [ $left -eq 0 ] || { say "Removal is not complete: the files named above were left." >&2; exit 1; }
+  say "Removed."
+}
+
+do_restore() {
+  name=${1:-}
+  case $name in ''|.*|*[!A-Za-z0-9._-]*) say "Usage: sh $0 restore BACKUP   (see: sh $0 backups)" >&2; exit 2 ;; esac
+  require_safe "$STORE/$name/record"; require_safe "$STORE/$name/record.sha256"
+  from_dir="$home/$STORE/$name"; rec="$from_dir/record"
+  [ -f "$rec" ] && [ -f "$from_dir/record.sha256" ] || die "$name is not a complete backup. Nothing was changed."
+  [ "$(sum "$rec")" = "$(cat "$from_dir/record.sha256")" ] || die "the record of $name is damaged. Nothing was changed."
+  format=$(sed -n 1p "$rec")
+  case $format in "format 1"|"format 2") ;; *) die "$name has an unknown format. Nothing was changed." ;; esac
+  [ "$(tail -n 1 "$rec")" = "verified yes" ] || die "$name is not complete. Nothing was changed."
+  conflicts=0; count=0
+  grep '^file ' "$rec" > "$plan.rec" || die "$name lists no files. Nothing was changed."
+  while read -r _ before after r; do
+    count=$((count + 1))
+    if [ "$format" = "format 1" ]; then # written by 1.0.1: the mode is separate, and unknown for the new state of a changed file
+      m=${r%% *}; r=${r#* }; [ "$before" != "$after" ] || [ "$before" = - ] || after="$after:$m"; [ "$before" = - ] || before="$before:$m"
+    fi
+    is_managed "$r" || die "$name lists a file this installer does not manage: $r. Nothing was changed."
+    if [ "$before" != - ]; then
+      if why=$(unsafe "$STORE/$name/files/$r"); then die "$why. Nothing was changed."; fi
+      [ -f "$from_dir/files/$r" ] || die "$name is damaged: its copy of $r is missing. Nothing was changed."
+      [ "$(sum "$from_dir/files/$r")" = "${before%:*}" ] || die "$name is damaged: its copy of $r does not match. Nothing was changed."
+    fi
+    require_safe "$r"; now=$(state "$r")
+    case $after in *:*|-) same=$now ;; *) same=${now%:*} ;; esac
+    if [ "$now" != "$before" ] && [ "$same" != "$after" ]; then
+      conflicts=$((conflicts + 1)); say "Conflict: $home/$r was changed after this backup"
+      say "  now $now, backup $before, after the change $after"
+    fi
+    add "$r" "$before" "$now" "$from_dir/files/$r"
+  done < "$plan.rec"
+  if [ "$format" = "format 1" ]; then expected=$(managed | wc -l); else expected=$(awk '$1 == "files" { print $2 }' "$rec"); fi
+  [ "$count" -eq "${expected:-0}" ] || die "$name is incomplete: $count files listed. Nothing was changed."
+  if [ $conflicts -gt 0 ]; then
+    say "Nothing was restored, because $conflicts file(s) would lose later changes. Save your edited files elsewhere and see docs/rollback.md." >&2; exit 3
+  fi
+  apply restore "$(awk '$1 == "from" { print $2; exit }' "$rec")"; tidy
+  if [ "$changed" -eq 0 ]; then say "Already in the state saved in $name."
+  else say "Restored $changed file(s) from $name. This step can be undone too: $id"; fi
+}
+
+main() {
+  src=$(cd "$(dirname "$0")/.." && pwd -P)
+  home=$(cd "${HOME:?}" && pwd -P); [ "$home" != / ] || die "HOME must not be /"
+  tab=$(printf '\t'); tmp=; id=; bdir=; changed=0
+  work=$(mktemp -d "${TMPDIR:-/tmp}/dhp.XXXXXX"); plan="$work/plan"; : > "$plan"
+  trap '[ -z "$tmp" ] || rm -f "$tmp"; rm -f "$plan" "$plan.rec"; rmdir "$work" 2>/dev/null || true' EXIT
+  trap 'exit 130' INT; trap 'exit 143' TERM HUP
+  case "${1:-}" in
+    install) do_install ;;
+    verify) do_verify "${2:-}" ;;
+    disable) do_disable ;;
+    remove) do_remove ;;
+    restore) do_restore "${2:-}" ;;
+    backups) ls -1 "$home/$STORE" 2>/dev/null || say "No backups yet." ;;
+    *) say "Usage: sh $0 install | verify [release-id] | disable | remove | restore BACKUP | backups" >&2; exit 2 ;;
+  esac
+}
+main "$@"; exit

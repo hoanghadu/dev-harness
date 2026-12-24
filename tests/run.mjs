@@ -1,0 +1,823 @@
+// Offline regression tests: node tests/run.mjs [filter]
+// Everything happens in one disposable folder that is removed at the end. No provider is called.
+// Exit code 1 if any check fails. Runs on macOS and Linux; needs node, git and sh.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PACKAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const TOP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dhp-tests-")));
+const RULE = ".claude/rules/dev-harness-policy.md", PKG = "dev-harness-policy", STORE = "dev-harness-policy-backups";
+const results = [], filter = process.argv[2] ?? "";
+let counter = 0;
+
+class Skip extends Error {}
+function test(id, name, body) {
+  if (filter && !`${id} ${name}`.includes(filter)) return;
+  const dir = path.join(TOP, String(++counter)); fs.mkdirSync(dir);
+  let result = "PASS", note = "";
+  try { body(dir); } catch (e) { result = e instanceof Skip ? "SKIP" : "FAIL"; note = e.message; }
+  results.push({ id, name, result, note });
+  console.log(`${result}  ${id}  ${name}${note ? `\n      ${note.replace(/\n/g, "\n      ")}` : ""}`);
+}
+const ok = (value, message) => { if (!value) throw new Error(message); };
+const same = (a, b, message) => ok(a === b, `${message}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
+const has = (r, text) => ok(r.all.includes(text), `output lacks "${text}":\n${r.all}`);
+const exit = (r, code) => same(r.code, code, `exit code (output: ${r.all.trim()})`);
+
+const read = (f) => fs.readFileSync(f, "utf8");
+const write = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+const sha = (f) => createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+function run(cmd, args, { cwd = TOP, env = {}, input } = {}) {
+  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", input, env: { PATH: process.env.PATH, TMPDIR: TOP, HOME: TOP, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...env } });
+  if (r.error) throw r.error;
+  return { code: r.status, out: r.stdout, all: r.stdout + r.stderr };
+}
+function tree(root) { // every path below root with its type and content, to prove that nothing changed
+  const out = [];
+  const walk = (d) => {
+    for (const n of fs.readdirSync(d).sort()) {
+      const f = path.join(d, n), s = fs.lstatSync(f);
+      out.push(`${path.relative(root, f)} ${s.isSymbolicLink() ? `-> ${fs.readlinkSync(f)}` : s.isDirectory() ? "dir" : `${(s.mode & 0o777).toString(8)} ${sha(f)}`}`);
+      if (s.isDirectory()) walk(f);
+    }
+  };
+  walk(root);
+  return out.join("\n");
+}
+
+// ------------------------------------------------------------------ installer
+
+const copyPackage = (to) => { fs.cpSync(PACKAGE, to, { recursive: true }); return to; };
+function home(dir) { const h = path.join(dir, "home with space"); fs.mkdirSync(h); return h; }
+const installer = (h, args, { from = PACKAGE, env = {} } = {}) => run("sh", [path.join(from, "scripts/install.sh"), ...args], { env: { HOME: h, ...env } });
+const installed = (dir) => { const h = home(dir), r = installer(h, ["install"]); exit(r, 0); return h; };
+const backupId = (r) => /Backup: (\S+)/.exec(r.all)?.[1] ?? ok(false, `no backup named in: ${r.all}`);
+const manifest = (root) => path.join(root, "SHA256SUMS");
+function sign(root) { // regenerate a manifest after changing a copy
+  const list = read(manifest(root)).trim().split("\n").map((l) => l.slice(66));
+  fs.writeFileSync(manifest(root), list.map((f) => `${sha(path.join(root, f))}  ${f}\n`).join(""));
+}
+function otherVersion(dir, version = "1.0.0") { // a consistent package with other contents
+  const p = copyPackage(path.join(dir, `package-${version}`));
+  fs.writeFileSync(path.join(p, "VERSION"), `${version}\n`);
+  for (const f of ["rules/development.md", "README.md", "docs/rollback.md"]) fs.appendFileSync(path.join(p, f), `\nversion ${version}\n`);
+  sign(p);
+  return p;
+}
+function shim(dir, name, body) { // put a replacement for one tool first on PATH; $n counts its calls
+  const real = run("sh", ["-c", `command -v ${name}`]).out.trim(), bin = path.join(dir, "bin");
+  write(path.join(bin, name), `#!/bin/sh\nreal=${real}\ncount="${dir}/count"\nn=$(($(cat "$count" 2>/dev/null || echo 0) + 1)); echo $n > "$count"\n${body}\nexec "$real" "$@"\n`);
+  fs.chmodSync(path.join(bin, name), 0o755);
+  return { PATH: `${bin}:${process.env.PATH}` };
+}
+
+test("F01", "valid installation verifies, with its release id", (d) => {
+  const h = installed(d), r = installer(h, ["verify", sha(manifest(PACKAGE))]);
+  exit(r, 0); has(r, "active rule matches");
+  exit(installer(h, ["verify", "0".repeat(64)]), 1);
+});
+const pack = (h) => `${h}/${PKG}`, original = () => read(manifest(PACKAGE));
+const damage = {
+  "empty manifest": [(h) => fs.writeFileSync(manifest(pack(h)), ""), "missing from manifest: VERSION"],
+  "missing manifest": [(h) => fs.rmSync(manifest(pack(h))), "SHA256SUMS is missing"],
+  "truncated manifest": [(h) => fs.writeFileSync(manifest(pack(h)), `${original().split("\n").slice(0, 3).join("\n")}\n`), "missing from manifest: tests/run.mjs"],
+  "one entry that joins two names": [(h) => {
+    const p = pack(h), joined = "CHANGELOG.md LIMITATIONS.md"; fs.renameSync(`${p}/CHANGELOG.md`, `${p}/${joined}`);
+    fs.writeFileSync(manifest(p), original().replace(/^.*  CHANGELOG\.md\n/m, "").replace(/^.*  LIMITATIONS\.md$/m, `${sha(`${p}/${joined}`)}  ${joined}`));
+  }, "unexpected entry: CHANGELOG.md LIMITATIONS.md"],
+  "script that is not executable": [(h) => fs.chmodSync(`${pack(h)}/scripts/codex-evidence.sh`, 0o644), "not executable: scripts/codex-evidence.sh"],
+  "duplicate entry": [(h) => fs.appendFileSync(manifest(pack(h)), `${original().split("\n")[0]}\n`), "duplicate entry: ARCHITECTURE.md"],
+  "missing package file": [(h) => fs.rmSync(`${pack(h)}/rules/review.md`), "missing file: rules/review.md"],
+  "edited package file": [(h) => fs.appendFileSync(`${pack(h)}/rules/review.md`, "x"), "changed file: rules/review.md"],
+  "missing active rule": [(h) => fs.rmSync(`${h}/${RULE}`), "the active rule is missing"],
+  "modified active rule": [(h) => fs.appendFileSync(`${h}/${RULE}`, "x"), "the active rule differs"],
+  "unexpected entry": [(h) => { write(`${pack(h)}/extra.md`, "x"); fs.appendFileSync(manifest(pack(h)), `${sha(`${pack(h)}/extra.md`)}  extra.md\n`); }, "unexpected entry: extra.md"],
+  "invalid checksum": [(h) => fs.writeFileSync(manifest(pack(h)), original().replace(/^./, "Z")), "malformed checksum line"],
+  "short checksum": [(h) => fs.writeFileSync(manifest(pack(h)), original().replace(/^../, "")), "malformed checksum line"],
+  "parent path in manifest": [(h) => fs.appendFileSync(manifest(pack(h)), `${"a".repeat(64)}  ../victim\n`), "unsafe path in manifest"],
+  "absolute path in manifest": [(h) => fs.appendFileSync(manifest(pack(h)), `${"a".repeat(64)}  /etc/hosts\n`), "unsafe path in manifest"],
+  "package file replaced by a link": [(h) => { fs.renameSync(`${pack(h)}/README.md`, `${h}/r`); fs.symlinkSync(`${h}/r`, `${pack(h)}/README.md`); }, "is a link"],
+  "package file replaced by a folder": [(h) => { fs.rmSync(`${pack(h)}/README.md`); fs.mkdirSync(`${pack(h)}/README.md`); }, "not an ordinary file"],
+};
+for (const [name, [change, message]] of Object.entries(damage)) {
+  test("F01", `verify rejects: ${name}`, (d) => {
+    const h = installed(d); change(h);
+    const r = installer(h, ["verify"]); exit(r, 1); has(r, message);
+  });
+}
+test("F01", "verify ignores an unrelated user file, and removal keeps it", (d) => {
+  const h = installed(d); write(`${pack(h)}/my-notes.md`, "mine"); write(`${h}/.claude/rules/other.md`, "mine");
+  exit(installer(h, ["verify"]), 0); exit(installer(h, ["remove"]), 0);
+  same(read(`${pack(h)}/my-notes.md`), "mine", "note"); same(read(`${h}/.claude/rules/other.md`), "mine", "other rule");
+});
+test("F01", "install refuses a damaged package and changes nothing", (d) => {
+  const h = home(d), p = copyPackage(`${d}/p`); fs.appendFileSync(`${p}/README.md`, "x");
+  const r = installer(h, ["install"], { from: p }); exit(r, 1); has(r, "changed file: README.md"); same(tree(h), "", "home");
+});
+test("F01", "install repairs a script that lost its executable bit", (d) => {
+  const h = installed(d), f = `${pack(h)}/scripts/codex-evidence.sh`; fs.chmodSync(f, 0o644);
+  const r = installer(h, ["install"]); exit(r, 0); has(r, "1 file(s) changed"); same(fs.statSync(f).mode & 0o777, 0o755, "mode"); exit(installer(h, ["verify"]), 0);
+});
+test("F01", "a half-finished upgrade does not verify", (d) => {
+  const h = home(d); exit(installer(h, ["install"], { from: otherVersion(d) }), 0);
+  for (const f of ["README.md", "VERSION"]) fs.copyFileSync(`${PACKAGE}/${f}`, `${pack(h)}/${f}`);
+  exit(installer(h, ["verify"]), 1);
+});
+
+const links = { ".claude": ".claude", ".claude/rules": ".claude/rules", "package folder": PKG, "package subfolder": `${PKG}/rules`, "backup folder": STORE };
+for (const [name, where] of Object.entries(links)) for (const action of ["install", "disable", "remove", "restore"]) {
+  if (action === "disable" && name.startsWith("package")) continue; // disable does not write to the package folder
+  test("F03", `${action} does not write through a linked ${name}`, (d) => {
+    const h = home(d), away = `${d}/elsewhere`;
+    const id = backupId(installer(h, ["install"], { from: otherVersion(d) }));
+    fs.renameSync(`${h}/${where}`, away); fs.symlinkSync(away, `${h}/${where}`);
+    const before = tree(away), r = installer(h, action === "restore" ? [action, id] : [action]);
+    exit(r, 1); has(r, "is a link"); same(tree(away), before, "folder behind the link");
+    ok(fs.lstatSync(`${h}/${where}`).isSymbolicLink(), "the link was replaced");
+  });
+}
+test("F03", "a linked active rule is reported and preserved", (d) => {
+  const h = home(d); write(`${h}/mine.md`, "mine"); fs.mkdirSync(`${h}/.claude/rules`, { recursive: true }); fs.symlinkSync(`${h}/mine.md`, `${h}/${RULE}`);
+  const before = tree(h);
+  for (const a of ["install", "verify", "disable", "remove"]) exit(installer(h, [a]), 1);
+  same(tree(h), before, "home");
+});
+test("F03", "disable neither reads nor saves anything but the rule", (d) => {
+  for (const file of ["README.md", "VERSION"]) {
+    const h = path.join(d, file); fs.mkdirSync(h); exit(installer(h, ["install"]), 0); write(`${d}/private`, "private text");
+    fs.rmSync(`${pack(h)}/${file}`); fs.symlinkSync(`${d}/private`, `${pack(h)}/${file}`);
+    const b = `${h}/${STORE}/${backupId(installer(h, ["disable"]))}`;
+    ok(!fs.existsSync(`${b}/files/${PKG}`) && !read(`${b}/record`).includes("private"), "the linked file was read");
+    ok(!fs.existsSync(`${h}/${RULE}`), "the policy is still on");
+  }
+});
+test("F03", "a folder where a file belongs, and a file where a folder belongs", (d) => {
+  const a = path.join(d, "a"), b = path.join(d, "b"); fs.mkdirSync(`${a}/${RULE}`, { recursive: true }); write(`${b}/.claude/rules`, "a file");
+  for (const h of [a, b]) { const before = tree(h); exit(installer(h, ["install"]), 1); same(tree(h), before, h); }
+});
+test("F03", "a link that appears during installation is not followed", (d) => {
+  const h = home(d), away = `${d}/elsewhere`; fs.mkdirSync(away); fs.mkdirSync(`${h}/.claude/rules`, { recursive: true });
+  const env = shim(d, "mv", `[ $n -ne 3 ] || { rmdir "${h}/.claude/rules"; ln -s "${away}" "${h}/.claude/rules"; }`);
+  const r = installer(h, ["install"], { env }); exit(r, 1); has(r, "is a link"); same(tree(away), "", "folder behind the link");
+});
+test("F03", "an edit made during installation is not overwritten", (d) => {
+  const h = home(d); exit(installer(h, ["install"], { from: otherVersion(d) }), 0);
+  const env = shim(d, "mv", `[ $n -ne 1 ] || echo "edited just now" >> "${h}/${RULE}"`);
+  const r = installer(h, ["install"], { env }); exit(r, 1); has(r, "changed by someone else");
+  ok(read(`${h}/${RULE}`).endsWith("edited just now\n"), "the edit was lost");
+});
+
+const resign = (b, text) => { fs.writeFileSync(`${b}/record`, text); fs.writeFileSync(`${b}/record.sha256`, sha(`${b}/record`)); };
+test("F06", "fresh install, then remove, leaves only private backups", (d) => {
+  const h = installed(d); exit(installer(h, ["remove"]), 0);
+  ok(!fs.existsSync(pack(h)) && !fs.existsSync(`${h}/${RULE}`), "files are left");
+  same((fs.statSync(`${h}/${STORE}`).mode & 0o777).toString(8), "700", "backup folder mode");
+});
+test("F06", "upgrade, repeat, then restore returns the exact old state", (d) => {
+  const h = home(d); write(`${h}/.claude/CLAUDE.md`, "mine"); exit(installer(h, ["install"], { from: otherVersion(d) }), 0);
+  const view = () => tree(h).split("\n").filter((l) => !l.startsWith(STORE)).join("\n"), old = view();
+  const id = backupId(installer(h, ["install"])), now = view(); ok(old !== now, "the upgrade changed nothing");
+  const again = installer(h, ["install"]); exit(again, 0); has(again, "0 file(s) changed"); same(view(), now, "repeated install");
+  exit(installer(h, ["restore", id]), 0); same(view(), old, "restored state");
+  const twice = installer(h, ["restore", id]); exit(twice, 0); has(twice, "Already in the state"); same(view(), old, "repeated restore");
+});
+test("F06", "a personalised rule is saved, reported and can be restored", (d) => {
+  const h = home(d); write(`${h}/${RULE}`, "my own rule\n"); fs.chmodSync(`${h}/${RULE}`, 0o600);
+  const r = installer(h, ["install"]); exit(r, 0); has(r, `You had edited ${RULE}`);
+  exit(installer(h, ["restore", backupId(r)]), 0);
+  same(read(`${h}/${RULE}`), "my own rule\n", "rule"); same(fs.statSync(`${h}/${RULE}`).mode & 0o777, 0o600, "mode");
+  ok(!fs.existsSync(pack(h)), "package files are left");
+});
+test("F06", "restore stops at a later edit and changes nothing", (d) => {
+  const h = home(d); exit(installer(h, ["install"], { from: otherVersion(d) }), 0);
+  const id = backupId(installer(h, ["install"]));
+  fs.appendFileSync(`${h}/${RULE}`, "later edit\n");
+  const before = tree(h), r = installer(h, ["restore", id]);
+  exit(r, 3); has(r, "Conflict"); same(tree(h), before, "home");
+  fs.copyFileSync(`${PACKAGE}/rules/development.md`, `${h}/${RULE}`); exit(installer(h, ["restore", id]), 0); same(read(`${pack(h)}/VERSION`), "1.0.0\n", "version after the documented way out");
+});
+test("F06", "restore stops at a changed mode", (d) => {
+  const h = home(d); exit(installer(h, ["install"], { from: otherVersion(d) }), 0);
+  const id = backupId(installer(h, ["install"])); fs.chmodSync(`${h}/${RULE}`, 0o600);
+  const before = tree(h), r = installer(h, ["restore", id]); exit(r, 3); same(tree(h), before, "home");
+});
+for (const action of ["restore", "disable", "remove", "install"]) test("F06", `${action} keeps an edit made between its check and its backup`, (d) => {
+  const h = home(d), old = otherVersion(d); exit(installer(h, ["install"], { from: old }), 0); const id = backupId(installer(h, ["install"]));
+  const env = shim(d, "date", `[ $n -ne 1 ] || echo "edited just now" >> "${h}/${RULE}"`); // date is first called for the backup name
+  const r = installer(h, action === "restore" ? [action, id] : [action], { env, from: action === "install" ? old : PACKAGE });
+  exit(r, 1); has(r, "was changed just now"); ok(read(`${h}/${RULE}`).endsWith("edited just now\n"), "the edit was lost");
+});
+test("F06", "undoing a repair of one file ignores later edits to others", (d) => {
+  const h = installed(d), f = `${pack(h)}/scripts/codex-evidence.sh`; fs.chmodSync(f, 0o644); const id = backupId(installer(h, ["install"]));
+  fs.appendFileSync(`${pack(h)}/README.md`, "mine"); exit(installer(h, ["restore", id]), 0);
+  same(fs.statSync(f).mode & 0o777, 0o644, "mode"); ok(read(`${pack(h)}/README.md`).endsWith("mine"), "the edit was lost");
+});
+test("F06", "the documented way out of a conflict touches only the file in conflict", (d) => {
+  const h = installed(d), name = "scripts/codex-evidence.sh", f = `${pack(h)}/${name}`; fs.chmodSync(f, 0o644); const id = backupId(installer(h, ["install"]));
+  fs.appendFileSync(f, "mine"); fs.appendFileSync(`${pack(h)}/README.md`, "mine"); const r = installer(h, ["restore", id]); exit(r, 3); has(r, `after the change ${sha(`${PACKAGE}/${name}`)}:755`);
+  fs.copyFileSync(`${PACKAGE}/${name}`, f); fs.chmodSync(f, 0o755); exit(installer(h, ["restore", id]), 0);
+  same(fs.statSync(f).mode & 0o777, 0o644, "mode"); ok(read(`${pack(h)}/README.md`).endsWith("mine"), "the other edit was lost");
+});
+test("F17", "the documented way out also works for undoing a restore, and for a file that did not exist", (d) => {
+  const h = home(d), rule = `${h}/${RULE}`; write(rule, "my own rule\n"); fs.chmodSync(rule, 0o600);
+  const first = backupId(installer(h, ["install"])), undo = /undone too: (\S+)/.exec(installer(h, ["restore", first]).all)[1];
+  fs.appendFileSync(rule, "later edit\n"); write(`${h}/.claude/rules/other.md`, "other\n");
+  const before = tree(h), r = installer(h, ["restore", undo]); exit(r, 3); same(tree(h), before, "home");
+  fs.renameSync(`${h}/.claude/rules`, `${h}/away`); const gone = installer(h, ["restore", undo]); exit(gone, 3); has(gone, "now -,"); // the whole folder was deleted
+  const files = read(`${PACKAGE}/docs/rollback.md`); ok(files.includes("mkdir -p ~/.claude/rules") && files.includes("cp -p ~/dev-harness-policy-backups/BACKUP/files/FILE ~/FILE"), "the steps below are not in docs/rollback.md");
+  exit(run("mkdir", ["-p", `${h}/.claude/rules`]), 0); exit(run("cp", ["-p", `${h}/${STORE}/${undo}/files/${RULE}`, rule]), 0); same(fs.statSync(rule).mode & 0o777, 0o644, "mode of the copy, here of the installed rule");
+  fs.copyFileSync(`${h}/away/other.md`, `${h}/.claude/rules/other.md`); exit(installer(h, ["restore", undo]), 0);
+  exit(installer(h, ["verify"]), 0); same(read(`${h}/.claude/rules/other.md`), "other\n", "another file");
+  fs.appendFileSync(`${pack(h)}/VERSION`, "x"); const s = installer(h, ["restore", first]); exit(s, 3); has(s, "backup -,"); fs.rmSync(`${pack(h)}/VERSION`); exit(installer(h, ["restore", first]), 0);
+  same(read(rule), "my own rule\n", "rule"); same(fs.statSync(rule).mode & 0o777, 0o600, "mode"); ok(!fs.existsSync(pack(h)), "package files are left");
+});
+test("F06", "a backup written by 1.0.1 can be restored, and still protects later edits", (d) => {
+  const h = home(d); exit(installer(h, ["install"], { from: otherVersion(d) }), 0); const old = sha(`${h}/${RULE}`);
+  const id = backupId(installer(h, ["install"])), b = `${h}/${STORE}/${id}`; // rewrite its record in the older format, which lists every file
+  const lines = read(`${b}/record`).replace("format 2", "format 1").replace(/^files .*\n/m, "").replace(/^file (\w+):(\d+) (\w+):\d+ /gm, "file $1 $3 $2 ").split("\n");
+  const all = original().trim().split("\n").map((l) => `${PKG}/${l.slice(66)}`).filter((f) => !lines.some((l) => l.endsWith(` ${f}`)));
+  ok(all.length > 5, "no unchanged files"); const at = lines.findIndex((l) => l.startsWith("verified"));
+  lines.splice(at, 0, ...all.map((f) => { write(`${b}/files/${f}`, read(`${h}/${f}`)); const m = (fs.statSync(`${h}/${f}`).mode & 0o777).toString(8), x = sha(`${h}/${f}`); return `file ${x} ${x} ${m} ${f}`; }));
+  resign(b, lines.join("\n"));
+  const refusedAfter = (change, undo) => { change(); const before = tree(h); exit(installer(h, ["restore", id]), 3); same(tree(h), before, "home"); undo(); };
+  refusedAfter(() => fs.appendFileSync(`${h}/${RULE}`, "x"), () => fs.copyFileSync(`${PACKAGE}/rules/development.md`, `${h}/${RULE}`));
+  refusedAfter(() => fs.chmodSync(`${h}/${all[0]}`, 0o600), () => fs.chmodSync(`${h}/${all[0]}`, 0o644));
+  exit(installer(h, ["restore", id]), 0); same(sha(`${h}/${RULE}`), old, "rule"); same(read(`${pack(h)}/VERSION`), "1.0.0\n", "version");
+});
+const broken = {
+  "missing entry": (b) => fs.rmSync(`${b}/files/${RULE}`),
+  "damaged copy": (b) => fs.appendFileSync(`${b}/files/${RULE}`, "x"),
+  "damaged record": (b) => fs.appendFileSync(`${b}/record`, "x"),
+  "shortened record with a new checksum": (b) => resign(b, read(`${b}/record`).replace(/^file .*\n/m, "")),
+  "foreign path in the record": (b) => resign(b, read(`${b}/record`).replace(` ${RULE}\n`, " .zshrc\n")),
+  "unfinished backup": (b) => fs.rmSync(`${b}/record.sha256`),
+};
+for (const [name, change] of Object.entries(broken)) {
+  test("F06", `restore refuses a backup with: ${name}`, (d) => {
+    const h = home(d); exit(installer(h, ["install"], { from: otherVersion(d) }), 0);
+    const id = backupId(installer(h, ["install"])); change(`${h}/${STORE}/${id}`);
+    const before = tree(h); exit(installer(h, ["restore", id]), 1); same(tree(h), before, "home");
+  });
+}
+test("F06", "restore accepts only a backup name", (d) => { const h = installed(d); for (const n of ["../x", "/tmp", "", ".."]) exit(installer(h, ["restore", n]), 2); });
+test("F17", "a file put back by hand is not in the backup of the restore, as the guide says", (d) => {
+  const h = installed(d), rule = `${h}/${RULE}`, off = backupId(installer(h, ["disable"])), copy = (id, f) => { fs.mkdirSync(path.dirname(`${h}/${f}`), { recursive: true }); fs.copyFileSync(`${h}/${STORE}/${id}/files/${f}`, `${h}/${f}`); };
+  write(rule, "mine\n"); exit(installer(h, ["restore", off]), 3); copy(off, RULE); has(installer(h, ["restore", off]), "Already in the state"); exit(installer(h, ["verify"]), 0); // one file: nothing left to restore, no new backup
+  fs.mkdirSync(`${d}/2`); const g = home(`${d}/2`); exit(installer(g, ["install"], { from: otherVersion(d) }), 0); const up = backupId(installer(g, ["install"]));
+  fs.appendFileSync(`${g}/${RULE}`, "mine\n"); exit(installer(g, ["restore", up]), 3); fs.copyFileSync(`${g}/${STORE}/${up}/files/${RULE}`, `${g}/${RULE}`);
+  const undo = /undone too: (\S+)/.exec(installer(g, ["restore", up]).all)[1], record = read(`${g}/${STORE}/${undo}/record`); ok(!record.includes(RULE) && record.includes("/VERSION\n"), record);
+  ok(/A file you put back by hand is not part of the backup/.test(read(`${PACKAGE}/docs/rollback.md`)), "the guide does not say so");
+});
+for (const [name, body] of [["a failing mv", "[ $n -ne 3 ] || exit 1"], ["a kill", "[ $n -ne 3 ] || { kill -9 $PPID; exit 1; }"]]) {
+  test("F06", `installation interrupted by ${name} is not reported as done and can be undone`, (d) => {
+    const h = home(d); exit(installer(h, ["install"], { from: otherVersion(d) }), 0); const old = sha(`${h}/${RULE}`);
+    const r = installer(h, ["install"], { env: shim(d, "mv", body) });
+    ok(r.code !== 0 && !r.all.includes("Installed version"), "reported success"); exit(installer(h, ["verify"]), 1);
+    const id = fs.readdirSync(`${h}/${STORE}`).find((n) => read(`${h}/${STORE}/${n}/record`).includes("\nfrom 1.0.0\n"));
+    exit(installer(h, ["restore", id]), 0);
+    same(read(`${pack(h)}/VERSION`), "1.0.0\n", "version"); same(sha(`${h}/${RULE}`), old, "rule");
+    exit(installer(h, ["install"]), 0); exit(installer(h, ["verify"]), 0);
+  });
+}
+test("F06", "disable switches off only the rule, install switches it on again", (d) => {
+  const h = installed(d); exit(installer(h, ["disable"]), 0);
+  ok(!fs.existsSync(`${h}/${RULE}`) && fs.existsSync(`${pack(h)}/VERSION`), "wrong files removed");
+  exit(installer(h, ["verify"]), 1); exit(installer(h, ["disable"]), 0);
+  exit(installer(h, ["install"], { from: pack(h) }), 0); exit(installer(h, ["verify"]), 0);
+});
+test("F06", "remove keeps edited package files and says it is not complete", (d) => {
+  const h = installed(d); fs.appendFileSync(`${pack(h)}/README.md`, "mine");
+  const r = installer(h, ["remove"]); exit(r, 1); has(r, "Kept your edited");
+  ok(!fs.existsSync(`${h}/${RULE}`) && read(`${pack(h)}/README.md`).endsWith("mine"), "wrong result");
+});
+test("F06", "a manifest cannot make remove delete an unrelated file", (d) => {
+  const h = installed(d); write(`${h}/victim`, "v"); fs.appendFileSync(manifest(pack(h)), `${sha(`${h}/victim`)}  ../victim\n`);
+  exit(installer(h, ["remove"]), 0); same(read(`${h}/victim`), "v", "victim");
+});
+test("F06", "an unwritable home fails without a success message", (d) => {
+  if (process.getuid?.() === 0) throw new Skip("root ignores file modes");
+  const h = home(d); fs.chmodSync(h, 0o500);
+  try { const r = installer(h, ["install"]); ok(r.code !== 0 && !r.all.includes("Installed"), r.all); same(tree(h), "", "home"); } finally { fs.chmodSync(h, 0o700); }
+});
+
+// ------------------------------------------------------------------ fingerprint
+
+const evidence = (cwd, args, env = {}) => run("sh", [path.join(PACKAGE, "scripts/codex-evidence.sh"), ...args], { cwd, env });
+const git = (cwd, ...args) => { const r = run("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main", ...args], { cwd }); ok(r.code === 0, `git ${args.join(" ")}: ${r.all}`); return r.out; };
+const inGit = (r, name) => path.resolve(r, git(r, "rev-parse", "--git-path", name).trim());
+function repo(dir, name = "repo") {
+  const r = path.join(dir, name); fs.mkdirSync(r); git(r, "init", "-q");
+  write(`${r}/a.js`, "one\n"); write(`${r}/sub/b.js`, "two\n"); git(r, "add", "."); git(r, "commit", "-qm", "first");
+  return r;
+}
+const state = (cwd, env) => { const r = evidence(cwd, ["state"], env); exit(r, 0); ok(/^[0-9a-f]{64}\n$/.test(r.out), `not a full fingerprint: ${r.out}`); return r.out.trim(); };
+const refused = (r) => { exit(r, 1); same(r.out, "", "printed something that looks like a fingerprint"); };
+const changes = (name, act, setup = () => {}) => test("F02", `fingerprint changes: ${name}`, (d) => {
+  const r = repo(d); setup(r); const a = state(r); act(r); const b = state(r);
+  ok(a !== b, "it did not change"); same(state(r), b, "repeated");
+});
+
+test("F02", "clean repository, repeated and from a subfolder", (d) => { const r = repo(d); same(state(r), state(r), "repeated"); same(state(`${r}/sub`), state(r), "subfolder"); });
+changes("modified tracked file", (r) => write(`${r}/a.js`, "changed\n"));
+changes("same size and time, other content", (r) => { const t = fs.statSync(`${r}/a.js`); write(`${r}/a.js`, "eno\n"); fs.utimesSync(`${r}/a.js`, t.atime, t.mtime); });
+changes("new untracked file", (r) => write(`${r}/new.js`, "x"));
+const odd = (r) => `${r}/od d "q" é\nline.js`;
+changes("untracked file with spaces, quotes, newline and accents", (r) => write(odd(r), "y"), (r) => write(odd(r), "x"));
+changes("staged content hidden behind the old file", (r) => { write(`${r}/a.js`, "staged\n"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); });
+changes("deleted file", (r) => fs.rmSync(`${r}/a.js`));
+changes("staged deletion", (r) => git(r, "rm", "-q", "a.js"));
+test("F02", "git rm --cached with the file kept is a change", (d) => { const r = repo(d), a = state(r); git(r, "rm", "-q", "--cached", "a.js"); ok(state(r) !== a, "it did not change"); });
+changes("mode change", (r) => fs.chmodSync(`${r}/a.js`, 0o755));
+changes("link target", (r) => { fs.rmSync(`${r}/l`); fs.symlinkSync("sub/b.js", `${r}/l`); }, (r) => fs.symlinkSync("a.js", `${r}/l`));
+changes("new commit", (r) => git(r, "commit", "-q", "--allow-empty", "-m", "second"));
+test("F02", "staging a file without changing it keeps the fingerprint", (d) => {
+  const r = repo(d); write(`${r}/a.js`, "x\n"); write(`${r}/n.js`, "n\n");
+  const a = state(r); git(r, "add", "."); same(state(r), a, "after git add");
+});
+test("F02", "repository without a commit", (d) => { const r = `${d}/r`; fs.mkdirSync(r); git(r, "init", "-q"); const a = state(r); write(`${r}/x`, "1"); ok(state(r) !== a, "it did not change"); });
+test("F02", "two worktrees with the same content differ", (d) => { const r = repo(d); git(r, "worktree", "add", "-q", `${d}/w2`); ok(state(r) !== state(`${d}/w2`), "same fingerprint"); });
+test("F02", "refuses a folder that is not a repository", (d) => refused(evidence(d, ["state"])));
+test("F02", "refuses a repository with a damaged HEAD or index", (d) => {
+  const a = repo(d, "a"), b = repo(d, "b");
+  fs.writeFileSync(inGit(a, "refs/heads/main"), "garbage\n"); fs.writeFileSync(inGit(b, "index"), "garbage");
+  refused(evidence(a, ["state"])); refused(evidence(b, ["state"]));
+});
+for (const command of ["rev-parse", "ls-files", "ls-tree"]) {
+  test("F02", `refuses when git ${command} fails`, (d) => {
+    const r = repo(d); refused(evidence(r, ["state"], shim(d, "git", `for a in "$@"; do [ "$a" != ${command} ] || exit 7; done`)));
+  });
+}
+test("F02", "refuses when git is missing", (d) => {
+  const r = repo(d), bin = `${d}/only`; fs.mkdirSync(bin);
+  fs.symlinkSync(run("sh", ["-c", "command -v dirname"]).out.trim(), `${bin}/dirname`); fs.symlinkSync(process.execPath, `${bin}/node`);
+  refused(run("/bin/sh", [`${PACKAGE}/scripts/codex-evidence.sh`, "state"], { cwd: r, env: { PATH: bin } }));
+});
+test("F02", "refuses an unreadable file", (d) => {
+  if (process.getuid?.() === 0) throw new Skip("root ignores file modes");
+  const r = repo(d); fs.chmodSync(`${r}/a.js`, 0); refused(evidence(r, ["state"]));
+});
+test("F02", "never opens files that may hold secrets, and says so", (d) => {
+  const r = repo(d); write(`${r}/.env.local`, "SECRET=1"); fs.chmodSync(`${r}/.env.local`, 0);
+  const out = evidence(r, ["state"]); exit(out, 0); has(out, "Not covered: .env.local"); ok(!out.all.includes("SECRET"), "leaked");
+});
+changes("size or time of a file that may hold secrets", (r) => write(`${r}/.env.local`, "B=22"), (r) => write(`${r}/.env.local`, "A=1"));
+test("F02", "a linked folder does not lead to a file that may hold secrets", (d) => {
+  const r = repo(d), away = `${d}/away`; write(`${r}/sub/.env`, "A=1"); git(r, "add", "-f", "."); git(r, "commit", "-qm", "env");
+  write(`${away}/.env`, "A=1"); fs.rmSync(`${r}/sub`, { recursive: true }); fs.symlinkSync(away, `${r}/sub`);
+  const a = state(r); write(`${away}/.env`, "A=12345"); same(state(r), a, "the file behind the link counted");
+});
+test("F02", "does not follow links out of the worktree or run filters", (d) => {
+  const r = repo(d), away = `${d}/away`; write(`${away}/b.js`, "outside\n"); fs.rmSync(`${r}/sub`, { recursive: true }); fs.symlinkSync(away, `${r}/sub`);
+  const a = state(r); write(`${away}/b.js`, "outside changed\n"); same(state(r), a, "content behind the link was read");
+  write(`${r}/.gitattributes`, "*.js filter=f diff=f\n"); git(r, "config", "filter.f.clean", `touch ${d}/ran; cat`); git(r, "config", "diff.f.textconv", `touch ${d}/ran; cat`);
+  write(`${r}/a.js`, "z\n"); state(r); ok(!fs.existsSync(`${d}/ran`), "a filter ran");
+});
+
+// ------------------------------------------------------------------ review evidence (synthetic plugin records)
+
+const FAKE = `import fs from "node:fs"; const [cmd, id] = process.argv.slice(2), jobs = JSON.parse(fs.readFileSync(process.env.HOME + "/jobs.json"));
+const strip = ({ answer, ...j }) => j;
+if (cmd === "status") console.log(JSON.stringify({ running: jobs.filter((j) => j.status === "running").map(strip), latestFinished: null, recent: jobs.filter((j) => j.status !== "running").map(strip) }));
+else { const j = jobs.find((x) => x.id === id); if (!j) process.exit(1); console.log(JSON.stringify({ job: strip(j), storedJob: { ...strip(j), result: { rawOutput: j.answer } } })); }`;
+const later = (ms) => new Date(Date.now() + ms).toISOString();
+function review(dir, purpose = "code", setup = () => {}, scope = [], env = {}) { // setup prepares the repository; new.js is always part of the change
+  const r = repo(dir), h = path.join(dir, "h"); setup(r); write(`${r}/new.js`, "untracked\n");
+  write(`${h}/.claude/plugins/cache/openai-codex/codex/1.0.6/scripts/codex-companion.mjs`, FAKE);
+  const made = evidence(r, ["request", purpose, ...scope], { HOME: h, ...env }); exit(made, 0);
+  const id = /Request ID: (\S+)/.exec(made.out)[1], trailer = made.out.trim().split("\n").at(-1);
+  const answer = (verdict = "PASS", counts = [0, 0, 0, 0], { body = "No findings.", files = "- a.js\n- `new.js:1`" } = {}) =>
+    `${body}\n\nFiles read:\n${files}\n\n${trailer.replace("VERDICT P0=0 P1=0 P2=0 P3=0", `${verdict} ${counts.map((n, i) => `P${i}=${n}`).join(" ")}`)}`;
+  const job = (extra = {}) => ({ id: "task-1", status: "completed", write: false, threadId: "th-1", sessionId: "chat-1", startedAt: later(0), completedAt: later(20), summary: "Review", answer: answer(), ...extra });
+  const check = (jobs, { purpose: p = purpose, request = id, session = "chat-1", args = scope } = {}) => {
+    write(`${h}/jobs.json`, JSON.stringify(jobs));
+    const x = evidence(r, ["check", p, request, ...args], { HOME: h, ...env, ...(session ? { CODEX_COMPANION_SESSION_ID: session } : {}) });
+    return { ...x, json: x.out ? JSON.parse(x.out) : null };
+  };
+  return { r, h, id, made: made.out, trailer, answer, job, check };
+}
+const holds = (x, status) => { exit(x, 0); same(x.json.verified, true, "verified"); same(x.json.best_status, status, "best status"); };
+const rejected = (x, reason) => {
+  exit(x, 1); same(x.json.verified, false, "verified"); same(x.json.best_status, "REVIEW_PENDING", "best status");
+  ok(x.json.reasons.some((s) => s.includes(reason)), `no reason "${reason}" in ${JSON.stringify(x.json.reasons)}`);
+};
+
+test("F04", "right request, right code: verified, with full attribution", (d) => {
+  const v = review(d), x = v.check([v.job()]); holds(x, "DONE");
+  for (const k of ["request", "purpose", "repository", "worktree", "state", "job", "thread", "session", "provider", "route", "started", "completed", "verdict"]) ok(x.json[k], `${k} is missing`);
+  same(x.json.read_only, true, "read_only"); same(x.json.files_read.join(), "a.js,new.js", "files_read");
+});
+test("F18", "a status of DONE comes with the condition that the project's own checks ran, and no other status does", (d) => {
+  const v = review(d), at = (x, status) => { holds(x, status); return x.json.only_if; }, body = "[P2] a.js:1 - x", open = [v.job({ answer: v.answer("CHANGES_REQUIRED", [0, 0, 1, 0], { body }) })];
+  const text = at(v.check([v.job()]), "DONE"); ok(/did not run/.test(text) && /BLOCKED/.test(text), text);
+  same(at(v.check(open, { args: ["--defer-p2", "rare and harmless"] }), "DONE_WITH_OPEN_P2"), text, "open P2"); same(at(v.check(open), "REVIEW_PENDING"), null, "pending");
+  same(v.check([v.job({ write: true })]).json.only_if, null, "not verified"); fs.mkdirSync(`${d}/2`); const p = review(`${d}/2`, "plan"); same(at(p.check([p.job()]), "DONE"), null, "plan");
+});
+test("F18", "the rule names what raises the mode and what DONE needs", () => {
+  const rule = read(`${PACKAGE}/rules/development.md`), row = (m) => rule.split("\n").find((l) => l.startsWith(`| ${m} |`));
+  ok(/database schema/.test(row("Complex")) && /restricted data/.test(row("Complex")) && /access rule/.test(row("Complex")), "Complex"); ok(!/schema|business logic in the existing design/.test(row("Standard")), "Standard");
+  ok(/did not run/.test(rule) && /While its findings stand, [^.]*`best_status`/.test(rule), "DONE"); ok(rule.split(/\s+/).length < 1200, "the rule is loaded in every session and has to stay short");
+  ok(/If several rows fit, the highest one counts/.test(rule), "no order between the modes"); for (const f of ["development", "review"]) ok(/BLOCKED`?( and name both| if a required check failed or did not run as well)\./.test(read(`${PACKAGE}/rules/${f}.md`)), `no order between the statuses in ${f}.md`);
+});
+test("F04", "wrong request ID", (d) => { const v = review(d); rejected(v.check([v.job()], { request: v.id.replace(/.{8}$/, "00000000") }), "no Codex job"); });
+test("F04", "invented request ID", (d) => { const v = review(d); rejected(v.check([v.job()], { request: "review-1" }), "not a request ID"); });
+test("F04", "wrong purpose, same code", (d) => { const v = review(d); rejected(v.check([v.job()], { purpose: "plan" }), "the request was for code, not plan"); });
+test("F04", "named job answers another request", (d) => {
+  const v = review(d), other = v.answer().replace(v.id, v.id.replace(/.{8}$/, "11111111"));
+  rejected(v.check([v.job(), v.job({ id: "task-2", answer: other })], { args: ["--job", "task-2"] }), "another request");
+});
+test("F04", "two similar reviews in one chat: only the asked one is used", (d) => {
+  const v = review(d), other = v.answer().replace(v.id, v.id.replace(/.{8}$/, "22222222"));
+  const x = v.check([v.job({ id: "task-new", startedAt: later(9000), answer: other }), v.job({ id: "task-old", answer: v.answer("CHANGES_REQUIRED", [0, 1, 0, 0]) })]);
+  holds(x, "BLOCKED"); same(x.json.job, "task-old", "job");
+});
+test("F04", "same code, two questions: an answer counts only for its own", (d) => {
+  const v = review(d), id2 = /Request ID: (\S+)/.exec(evidence(v.r, ["request", "repair"], { HOME: v.h }).out)[1];
+  ok(id2 !== v.id, "same ID twice"); rejected(v.check([v.job()], { purpose: "repair", request: id2 }), "no Codex job");
+});
+test("F04", "same request answered twice is ambiguous until a job is named", (d) => {
+  const v = review(d), jobs = [v.job(), v.job({ id: "task-2" })];
+  rejected(v.check(jobs), "2 jobs"); holds(v.check(jobs, { args: ["--job", "task-2"] }), "DONE");
+});
+test("F04", "missing session information", (d) => { const v = review(d); rejected(v.check([v.job()], { session: null }), "session is unknown"); rejected(v.check([v.job({ sessionId: undefined })]), "session is unknown"); });
+test("F04", "job of another chat", (d) => { const v = review(d); rejected(v.check([v.job({ sessionId: "chat-2" })]), "another chat"); });
+test("F04", "missing thread", (d) => { const v = review(d); rejected(v.check([v.job({ threadId: null })]), "no Codex thread"); });
+test("F04", "failed and unfinished reviewer", (d) => {
+  const v = review(d);
+  for (const status of ["failed", "running", "cancelled"]) rejected(v.check([v.job({ status, answer: "", summary: `Review request ${v.id}.` })]), "not completed");
+});
+test("F04", "reviewer with write access", (d) => { const v = review(d); rejected(v.check([v.job({ write: true })]), "not read-only"); });
+test("F04", "job started before the request", (d) => { const v = review(d); rejected(v.check([v.job({ startedAt: "2020-01-01T00:00:00Z" })]), "before the request"); });
+test("F04", "code changed after the review", (d) => { const v = review(d); fs.appendFileSync(`${v.r}/new.js`, "more\n"); rejected(v.check([v.job()]), "not the code that was reviewed"); });
+test("F04", "empty and malformed answers", (d) => {
+  const v = review(d);
+  rejected(v.check([v.job({ answer: "", summary: v.id })]), "empty");
+  rejected(v.check([v.job({ answer: `${v.id} looks fine. PASS` })]), "does not end with");
+  rejected(v.check([v.job({ answer: v.answer("LGTM") })]), "unknown verdict");
+  rejected(v.check([v.job({ answer: v.trailer })]), "unknown verdict"); // the template echoed without a verdict
+});
+test("F04", "an answer that names no real file", (d) => { const v = review(d); rejected(v.check([v.job({ answer: v.answer("PASS", [0, 0, 0, 0], { files: "- made-up.js\n- /etc/hosts" }) })]), "does not list these changed files as read: new.js"); });
+test("F04", "an unrelated successful job", (d) => { const v = review(d); rejected(v.check([v.job({ answer: "All good.\nPASS" })]), "no Codex job"); });
+test("F04", "records gone after the chat closed, or plugin missing", (d) => {
+  const v = review(d); rejected(v.check([]), "deletes its records");
+  fs.rmSync(`${v.h}/.claude`, { recursive: true }); const x = v.check([]); exit(x, 1); has(x, "plugin was not found");
+});
+test("F04", "a log file is not accepted as evidence", (d) => {
+  const v = review(d); write(`${d}/log`, v.answer()); const x = evidence(v.r, ["check", "code", v.id, "--log", `${d}/log`], { HOME: v.h }); exit(x, 2);
+});
+
+test("F04", "a file nobody read holds the review back until it is ruled out by name", (d) => {
+  const v = review(d, "code", (r) => { write(`${r}/.env.example`, "A="); git(r, "add", "."); git(r, "commit", "-qm", "env"); }), jobs = [v.job()];
+  const x = v.check(jobs); holds(x, "REVIEW_PENDING"); same(x.json.undecided.join(), ".env.example", "undecided");
+  holds(v.check(jobs, { args: ["--outside", ".env.example"] }), "DONE");
+  const wrong = v.check(jobs, { args: ["--outside", "a.js"] }); exit(wrong, 1); has(wrong, "only for files listed as not covered");
+  holds(v.check([v.job({ answer: v.answer("CHANGES_REQUIRED", [0, 1, 0, 0]) })]), "BLOCKED");
+});
+
+const P1 = "[P1] new.js:1 - wrong result", P2 = "[P2] new.js:1 - missing test", WHY = ["--defer-p2", "accepted for now"];
+const verdicts = [ // name, verdict, P0..P3, text, best status, contradiction, options
+  ["PASS without findings", "PASS", [0, 0, 0, 0], "No findings.", "DONE", false],
+  ["PASS with an empty text", "PASS", [0, 0, 0, 0], "", "DONE", false],
+  ["PASS_WITH_MINOR_NOTES with a P3", "PASS_WITH_MINOR_NOTES", [0, 0, 0, 1], "[P3] new.js:1 - naming", "DONE", false],
+  ["PASS with an open P2, even with a reason", "PASS", [0, 0, 1, 0], P2, "REVIEW_PENDING", true, WHY],
+  ["PASS with an open P1", "PASS", [0, 1, 0, 0], P1, "BLOCKED", true],
+  ["PASS with an open P0", "PASS", [1, 0, 0, 0], "[P0] new.js:1 - data loss", "BLOCKED", true],
+  ["PASS whose text lists a P1 that the last line leaves out", "PASS", [0, 0, 0, 0], `- ${P1}`, "BLOCKED", true],
+  ["a P1 in the last line that the text does not show", "CHANGES_REQUIRED", [0, 1, 0, 0], "", "BLOCKED", true],
+  ["a P2 in the last line that the text does not show", "CHANGES_REQUIRED", [0, 0, 1, 0], "", "REVIEW_PENDING", true, WHY],
+  ["a P2 in the text that the last line leaves out", "PASS", [0, 0, 0, 0], P2, "REVIEW_PENDING", true, WHY],
+  ["CHANGES_REQUIRED with a P2 and no reason to leave it", "CHANGES_REQUIRED", [0, 0, 1, 0], P2, "REVIEW_PENDING", false],
+  ["CHANGES_REQUIRED with a P2 and a reason", "CHANGES_REQUIRED", [0, 0, 1, 0], P2, "DONE_WITH_OPEN_P2", false, WHY],
+  ["CHANGES_REQUIRED without a finding", "CHANGES_REQUIRED", [0, 0, 0, 0], "", "REVIEW_PENDING", true],
+  ["BLOCK with a P0", "BLOCK", [1, 0, 0, 0], "[P0] new.js:1 - data loss", "BLOCKED", false],
+  ["BLOCK with only a P2, even with a reason", "BLOCK", [0, 0, 1, 0], P2, "BLOCKED", false, WHY],
+  ["INCONCLUSIVE", "INCONCLUSIVE", [0, 0, 0, 0], "", "REVIEW_PENDING", false],
+  ["INCONCLUSIVE with a P1", "INCONCLUSIVE", [0, 1, 0, 0], P1, "BLOCKED", false],
+  ["mixed severities", "CHANGES_REQUIRED", [0, 1, 1, 1], `${P1}\n\n- ${P2}\n3. [P3] new.js:1 - naming`, "BLOCKED", false],
+];
+for (const [name, verdict, counts, body, status, contradiction, args] of verdicts) {
+  test("F05", `${name}: ${status}`, (d) => {
+    const v = review(d), x = v.check([v.job({ answer: v.answer(verdict, counts, { body }) })], { args });
+    holds(x, status); same(x.json.contradiction, contradiction, "contradiction"); ok(status.startsWith("DONE") || x.json.held_back_by, "no explanation");
+  });
+}
+
+// Each text comes with a last line that says PASS and no findings.
+const formats = { // best status -> texts
+  BLOCKED: ["[P1] new.js:1 - Incorrect result", "- [P1] new.js:1 - Incorrect result", "* [P1] new.js:1 - Incorrect result", "1. [P1] new.js:1 - Incorrect result", "1) [P1] new.js:1 - Incorrect result",
+    "**[P1]** new.js:1 - Incorrect result", "- **[P1]** new.js:1 - Incorrect result", "2. **[P1] new.js:1** - Incorrect result", "**P1** new.js:1 - Incorrect result", "### P1: new.js:1", "- P1 - new.js:1 wrong", "`[P1]` new.js:1 - wrong",
+    "[p1] new.js:1 - wrong", "| P1 | new.js:1 | wrong |", "(P0) new.js:1 - data loss", "Fine so far.\n[P1] new.js:1 - wrong", "P0: 0, P1: 1, P2: 0", "## Earlier findings\nNone.\n\n## Findings\n[P1] new.js:1 - wrong"],
+  REVIEW_PENDING: ["[P1/P2] new.js:1 - wrong", "[P?] new.js:1 - wrong", "[High] new.js:1 - wrong", "Severity: P1. new.js returns the wrong value", "One P1 is left in new.js.", "The earlier P1 is not fixed.", "The P1 was fixed. One P2 is new.",
+    "Fixed-size buffers cause a P1 in new.js", "[P1] Fixed-size buffer overflows", "No tests cover the P1 in new.js", "> [P1] new.js:1 - wrong", "```\n[P1] new.js:1 - wrong\n```", "Earlier findings:\n[P1] new.js:1 - fixed, but not for null",
+    "No P0, P1: new.js is wrong", "Severity P1/High in new.js", "_P1 new.js is wrong_", "> Overall verdict - blocked", "Verdict: `BLOCK`", "new.js returns null.\nSeverity: `P1`", "**Severity:** `P1`", "Severity: `[P1]`", "`Severity: P1` new.js:1", "new.js is wrong (`P2`)", "Severity: ``P1``", "I end with `BLOCK`", "Overall assessment — `Changes required`", "I would say `block`.", "The verdict is `changes required`", "A P1-level problem in new.js", "The earlier P1 is now fixed.", "[P1] (resolved) new.js:1 - wrong result", "P1=1",
+    "Verdict: INCONCLUSIVE because I could only inspect part of the diff.", "**Verdict:** INCONCLUSIVE (I could not open new.js)", "My verdict is changes required, see below", "Changes required. The approach needs work.", "I could not open new.js, so this is INCONCLUSIVE"],
+  DONE: ["No P0, P1 or P2 findings.", "There are no open P0–P2 findings.", "P0: none\nP1: 0\nP2: None.", "The format is `[P1] file:line - issue`.", "Findings use `[P0] file:line` as asked.", "Overall assessment: `PASS`", "Example:\n[P1] file:line - ...", "The earlier finding about null is now fixed.",
+    "SUGGESTION: rename the variable", "I tried `Verdict: BLOCK because` as an input.", "See docs/P1.md and P2-plan.txt.", "Final verdict: pass, because the blocking call is gone.", "The tests pass. Blocking calls are gone."],
+};
+for (const [status, texts] of Object.entries(formats)) for (const body of texts) test("F13", `${status} for PASS with the text ${JSON.stringify(body)}`, (d) => {
+  const v = review(d); holds(v.check([v.job({ answer: v.answer("PASS", [0, 0, 0, 0], { body }) })]), status);
+});
+test("F13", "a second severity next to a finding is not lost, and a reason does not lift it", (d) => {
+  const v = review(d), ask = (body) => v.check([v.job({ answer: v.answer("CHANGES_REQUIRED", [0, 0, 1, 0], { body }) })], { args: WHY });
+  holds(ask(P2), "DONE_WITH_OPEN_P2"); holds(ask("[P2] new.js:1 - the file is never closed. Fix: once fixed, test it."), "DONE_WITH_OPEN_P2"); same(ask(P2).json.deferred_p2, "accepted for now", "reason");
+  for (const more of ["Severity: P1. The writer also drops the second record.", "It could be a P1.", "[P1/P2] unsure"]) holds(ask(`${P2}\n${more}`), "REVIEW_PENDING");
+  for (const empty of ["", "   ", "ok"]) exit(v.check([v.job()], { args: ["--defer-p2", empty] }), 1);
+});
+test("F13", "missing, repeated and malformed last lines", (d) => {
+  const v = review(d), a = v.answer(), last = a.split("\n").at(-1);
+  rejected(v.check([v.job({ answer: a.replace(last, "PASS").replace("No findings.", v.id) })]), "does not end with");
+  rejected(v.check([v.job({ answer: `${last.replace("PASS", "BLOCK")}\n${a}` })]), "more than one DHP-REVIEW line");
+  rejected(v.check([v.job({ answer: a.replace("P2=0", "P2=none") })]), "does not end with");
+  rejected(v.check([v.job({ answer: a.replace(" P3=0", "") })]), "does not end with");
+  rejected(v.check([v.job({ answer: `${a}\nThanks!` })]), "does not end with");
+});
+
+const committed = (r, ...files) => { for (const f of files) write(`${r}/${f}`, `${f}\n`); git(r, "add", "-f", "."); git(r, "commit", "-qm", "more"); };
+const coverage = [ // name, preparation, what the reviewer lists, files it missed (none: DONE), a line expected in the request
+  ["the changed file", null, "new.js", []],
+  ["only an unrelated file", null, "sub/b.js", ["new.js"]],
+  ["only a folder", (r) => write(`${r}/sub/c.js`, "c"), "sub\nsub/\n.", ["new.js", "sub/c.js"]],
+  ["one of two changed files", (r) => write(`${r}/a.js`, "x"), "new.js", ["a.js"]],
+  ["several changed files on one line", (r) => write(`${r}/a.js`, "x"), "a.js, `new.js`", ["a.js", "new.js"]],
+  ["one file whose name joins two others", (r) => { for (const f of ["a.js", "b.js", "a.js,b.js"]) write(`${r}/${f}`, "x"); }, "new.js\na.js,b.js", ["a.js", "b.js"]],
+  ["names that look like a heading or a finding", (r) => { for (const f of ["files read.js", "P1:report.md", "[P1] notes.md", "Files Read"]) write(`${r}/${f}`, "x"); }, "new.js\n- files read.js\nP1:report.md\n[P1] notes.md\nFiles Read", []],
+  ["everything but a changed test file", (r) => write(`${r}/tests/new.test.js`, "x"), "new.js", ["tests/new.test.js"]],
+  ["everything but a staged file", (r) => { write(`${r}/s.js`, "x"); git(r, "add", "s.js"); }, "new.js", ["s.js"]],
+  ["everything but a staged change hidden behind the old file", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); }, "new.js", [":a.js"], ':a.js (staged version, read it with: git show :0:a.js)'],
+  ["a staged change hidden behind the old file only under the name of the file", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); }, "new.js\na.js", [":a.js"]],
+  ["a staged change hidden behind the old file under its own name", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); }, "new.js\n- `:a.js`", []],
+  ["a new file that is only staged", (r) => { write(`${r}/s.js`, "x"); git(r, "add", "s.js"); fs.rmSync(`${r}/s.js`); }, "new.js\n:s.js", [], ':s.js (staged version, read it with: git show :0:s.js)'],
+  ["one of two versions of a file", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "y"); }, "new.js\na.js", [":a.js"], "a.js (modified)"],
+  ["a file removed only from the index", (r) => git(r, "rm", "-q", "--cached", "a.js"), "new.js\na.js", [], "a.js (unchanged on disk, removed from the index)"],
+  ["a file named like the heading or like a version", (r) => { for (const f of ["Files read:", ":a.js", "HEAD:a.js"]) write(`${r}/${f}`, "x"); }, 'new.js\n"Files read:"\n":a.js"\n"HEAD:a.js"', []],
+  ["a file whose name looks like a staged version, but not that version", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); write(`${r}/:a.js`, "x"); }, 'new.js\n":a.js"', [":a.js"]],
+  ["a staged version, but not the file whose name looks like it", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); write(`${r}/:a.js`, "x"); }, "new.js\n:a.js", ['":a.js"']],
+  ["a file named like the heading, without quotes", (r) => write(`${r}/Files read:`, "x"), "new.js\nFiles read:", ["new.js", '"Files read:"']],
+  ["everything but a mode change", (r) => fs.chmodSync(`${r}/a.js`, 0o755), "new.js", ["a.js"]],
+  ["everything but a deleted file", (r) => fs.rmSync(`${r}/a.js`), "new.js", ["a.js"], "a.js (deleted)"],
+  ["a deleted file by its path", (r) => fs.rmSync(`${r}/a.js`), "new.js\na.js", []],
+  ["a changed file only with a note that it was not read", null, "new.js (not read because the diff was truncated)", ["new.js"]],
+  ["a changed file only with a note after a dash", null, "new.js - skimmed", ["new.js"]],
+  ["a moved file under its new name", (r) => git(r, "mv", "a.js", "moved.js"), "new.js\nmoved.js", [], "moved.js (renamed from a.js)"],
+  ["everything but a moved file", (r) => git(r, "mv", "a.js", "moved.js"), "new.js", ["moved.js"]],
+  ["a moved and edited file under one of its names", (r) => { git(r, "mv", "a.js", "moved.js"); write(`${r}/moved.js`, "edited"); }, "new.js\nmoved.js", ["a.js"]],
+  ["the target of a changed link instead of the link", (r) => fs.symlinkSync("a.js", `${r}/l`), "new.js\na.js", ["l"]],
+  ["a changed link that leads out of the worktree", (r) => fs.symlinkSync("/etc/hosts", `${r}/l`), "new.js\nl", []],
+  ["list markup, line numbers and absolute paths", (r) => write(`${r}/a.js`, "x"), (r) => `1. **a.js:1-3**\n- ${r}/new.js`, []],
+  ["names with spaces and commas", (r) => write(`${r}/b, c d.js`, "x"), "new.js\nb, c d.js", []],
+];
+for (const [name, setup, files, missing, text] of coverage) test("F11", `the reviewer lists ${name}: ${missing.length ? "not enough" : "enough"}`, (d) => {
+  const v = review(d, "code", setup ?? undefined), x = v.check([v.job({ answer: v.answer("PASS", undefined, { files: typeof files === "string" ? files : files(v.r) }) })]);
+  if (text) ok(v.made.includes(`- ${text}\n`), `the request does not list ${text}:\n${v.made}`);
+  if (!missing.length) return holds(x, "DONE");
+  rejected(x, "does not list these changed files as read"); same(x.json.files_missing.sort().join(), missing.sort().join(), "missing");
+});
+test("F11", "paths outside the worktree and made-up names are not taken as files", (d) => {
+  const v = review(d); write(`${d}/new.js`, "x"); const x = v.check([v.job({ answer: v.answer("PASS", undefined, { files: "../new.js\n/etc/hosts\nnew.jsx" }) })]);
+  rejected(x, "does not list"); same(x.json.files_read.length, 0, "files_read");
+});
+test("F11", "a changed file can be left out only with a reason, which the reviewer sees", (d) => {
+  const setup = (r) => { write(`${r}/a.js`, "owner"); write(`${r}/made/x.js`, "x"); write(`${r}/made/y.js`, "y"); }, scope = ["--skip", "a.js=unrelated: edited before the task", "--skip", "made/=generated: by a script"];
+  const v = review(d, "code", setup, scope), x = v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js" }) })]);
+  holds(x, "DONE"); same(x.json.skipped.map((s) => s.file).join(), "a.js,made/x.js,made/y.js", "skipped"); ok(v.made.includes("- a.js (unrelated: edited before the task)"), v.made);
+  ok(/Check afterwards: .* --skip 'a\.js=unrelated: edited before the task' /.test(v.made), "the check command is not complete");
+  for (const s of ["a.js", "a.js=", "a.js=because", "a.js=unrelated:", "a.js=other: x", "sub/b.js=unrelated: x", "nothing/=vendored: x"]) { const r = evidence(v.r, ["request", "code", "--skip", s]); exit(r, 1); same(r.out, "", s); }
+});
+test("F11", "leaving out a folder also leaves out its staged versions", (d) => {
+  const args = ["--skip", "sub/=unrelated: existing work"], check = (dir, last, skipped) => {
+    fs.mkdirSync(dir); const setup = (r) => { const old = fs.readFileSync(`${r}/sub/b.js`, "utf8"); write(`${r}/sub/b.js`, "x"); git(r, "add", "sub/b.js"); write(`${r}/sub/b.js`, last ?? old); };
+    const v = review(dir, "code", setup, args), x = v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js" }) })]);
+    holds(x, "DONE"); same(x.json.skipped.map((s) => s.file).sort().join(), skipped, "skipped");
+  };
+  check(`${d}/1`, "y", ":sub/b.js,sub/b.js"); check(`${d}/2`, null, ":sub/b.js");
+});
+const conflict = (r, names = ["a.js"]) => { // a real merge that stops, with every kind of version left in the index
+  const all = (text) => { for (const f of names) write(`${r}/${f}`, `${f} ${text}\n`); git(r, "add", "-A"); git(r, "commit", "-qm", text); };
+  all("base"); git(r, "checkout", "-qb", "topic"); all("topic"); git(r, "checkout", "-q", "main"); all("main");
+  same(run("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "topic"], { cwd: r }).code, 1, "the merge did not stop");
+};
+test("F14", "a merge conflict stops the request and names each file, and a resolved merge can be reviewed", (d) => {
+  const r = repo(d), names = ["a.js", "my notes.md", ":x.js"]; conflict(r, names); write(`${r}/new.js`, "untracked\n");
+  for (const purpose of ["code", "repair"]) for (const scope of [[], ["--base", "topic"], ["--skip", "a.js=unrelated: x"]]) {
+    const x = evidence(r, ["request", purpose, ...scope]); exit(x, 1); same(x.out, "", "printed a request");
+    has(x, 'unresolved merge conflicts in: ":x.js", a.js, my notes.md.'); ok(!x.all.includes("git show"), x.all);
+  }
+  exit(evidence(r, ["request", "plan"]), 0); state(r); // the code can still be identified, and a plan has no list of files
+  write(`${r}/a.js`, "resolved\n"); git(r, "add", "a.js"); has(evidence(r, ["request", "code"]), 'conflicts in: ":x.js", my notes.md.'); // one is not all
+  for (const f of names) write(`${r}/${f}`, `${f} resolved\n`);
+  git(r, "add", "-A"); fs.mkdirSync(`${d}/2`);
+  const made = evidence(r, ["request", "code"]); exit(made, 0); for (const f of ["a.js", "my notes.md", '":x.js"']) has(made, `- ${f} (modified)`);
+  ok(!made.out.includes("git show :"), made.out); git(r, "commit", "-qm", "merged"); has(evidence(r, ["request", "code", "--base", "topic"]), "- a.js (modified)");
+});
+test("F14", "conflicts are named even if another file cannot be read", (d) => {
+  if (process.getuid?.() === 0) throw new Skip("root ignores file modes");
+  const r = repo(d); conflict(r, ["a.js", "c.js"]); fs.chmodSync(`${r}/sub/b.js`, 0);
+  const x = evidence(r, ["request", "code"]); exit(x, 1); has(x, "unresolved merge conflicts in: a.js, c.js.");
+  fs.chmodSync(`${r}/sub/b.js`, 0o644); git(r, "add", "-A"); exit(evidence(r, ["request", "code"]), 0);
+});
+test("F14", "a deletion on one side is a conflict too, and git rm settles it", (d) => {
+  const r = repo(d); git(r, "checkout", "-qb", "topic"); git(r, "rm", "-q", "a.js"); git(r, "commit", "-qm", "gone"); git(r, "checkout", "-q", "main"); write(`${r}/a.js`, "main\n"); git(r, "commit", "-qam", "main");
+  same(run("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "topic"], { cwd: r }).code, 1, "the merge did not stop");
+  const x = evidence(r, ["request", "code"]); exit(x, 1); has(x, "unresolved merge conflicts in: a.js."); git(r, "rm", "-qf", "a.js"); has(evidence(r, ["request", "code"]), "- a.js (deleted)");
+});
+test("F14", "a conflict that appears after the request does not count as reviewed; the resolved merge does", (d) => {
+  const v = review(d, "code", (r) => { conflict(r); write(`${r}/a.js`, "resolved\n"); git(r, "add", "a.js"); }), answer = v.answer("PASS", undefined, { files: "a.js\nnew.js" });
+  holds(v.check([v.job({ answer })]), "DONE"); git(v.r, "checkout", "-q", "-m", "--", "a.js"); rejected(v.check([v.job({ answer })]), "unresolved merge conflicts in: a.js");
+});
+const folders = [ // name, changed files, folder as written, files left out (as listed)
+  ["a folder that begins with a colon", [":docs/a.js", "docs/a.js"], ":docs/", ['":docs/a.js"']],
+  ["the folder without the colon", [":docs/a.js", "docs/a.js"], "docs/", ["docs/a.js"]],
+  ["a folder named HEAD:x", ["HEAD:x/a.js", "x/a.js"], "HEAD:x/", ['"HEAD:x/a.js"']],
+  ["a folder whose file needs quotes", ['docs/a"b.js', "docs/é.js", "docs/c d.js"], "docs/", ['"docs/a\\042b.js"', "docs/c d.js", "docs/é.js"]],
+  ["a folder with quotes in its name", ['say "hi"/a.js', "say/a.js"], 'say "hi"/', ['"say \\042hi\\042/a.js"']],
+  ["the quoted form of a folder", ["line\nbreak/a.js", "line/a.js"], '"line\\012break/"', ['"line\\012break/a.js"']],
+  ["a folder with spaces and accents", ["mes été/a.js", "mes/a.js"], "mes été/", ["mes été/a.js"]],
+  ["a folder that begins with a space", [" docs/a.js", "docs/a.js"], " docs/", ['" docs/a.js"']],
+  ["a folder with pattern characters", ["d*[a]/a.js", "docs/a.js"], "d*[a]/", ["d*[a]/a.js"]],
+  ["one of several similar prefixes", ["docs/a.js", "docs2/a.js", "docs-old/a.js", "my/docs/a.js"], "docs/", ["docs/a.js"]],
+  ["a nested folder", ["docs/a.js", "docs/in/b.js", "docs/inner/c.js"], "docs/in/", ["docs/in/b.js"]],
+];
+for (const [name, changed, folder, out] of folders) test("F15", `leaving out ${name} leaves out exactly that`, (d) => {
+  const v = review(d, "code", (r) => { for (const f of changed) write(`${r}/${f}`, "x"); }, ["--skip", `${folder}=unrelated: previous work`]);
+  const x = v.check([v.job()]), all = [...x.json.files_to_review, ...x.json.skipped].length;
+  same(JSON.stringify(x.json.skipped.map((s) => s.file).sort()), JSON.stringify(out.toSorted()), "left out"); same(all, changed.length + 1, "all changed files");
+  holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: x.json.files_to_review.map((f) => f.file).join("\n") }) })]), "DONE");
+});
+test("F15", "a folder covers the staged and the current version, and never the same name with a colon", (d) => {
+  const both = (r, f) => { write(`${r}/${f}`, "staged"); git(r, "add", `./${f}`); write(`${r}/${f}`, "now"); }, setup = (r) => { both(r, "docs/a.js"); both(r, ":docs/a.js"); };
+  const left = (folder) => evidence(v.r, ["request", "code", "--skip", `${folder}=unrelated: x`]).out.split("\n").filter((l) => l.endsWith("(unrelated: x)")).map((l) => l.slice(2, -15)).sort().join();
+  const v = review(d, "code", setup); same(left("docs/"), ":docs/a.js,docs/a.js", "docs/"); same(left(":docs/"), '":docs/a.js",:":docs/a.js"', ":docs/");
+});
+test("F15", "a folder name that contains a reason is never cut short to the folder above it", (d) => {
+  const inner = "docs/=generated: archive", v = review(d, "code", (r) => { write(`${r}/docs/outside.js`, "x"); write(`${r}/${inner}/a.js`, "x"); }, ["--skip", `${inner}/=unrelated: previous work`]);
+  ok(v.made.includes("- docs/outside.js (added)\n") && v.made.includes(`- ${inner}/a.js (unrelated: previous work)\n`), v.made);
+  rejected(v.check([v.job()]), "as read: docs/outside.js"); holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js\ndocs/outside.js" }) })]), "DONE");
+  for (const s of [`${inner}/=unrelated:`, "docs/=generated: other/=unrelated: x", "=unrelated: x"]) { const x = evidence(v.r, ["request", "code", "--skip", s]); exit(x, 1); same(x.out, "", s); }
+});
+test("F15", "a reason may mention another reason, and is kept whole", (d) => {
+  const why = "unrelated: documents the =generated: marker", v = review(d, "code", (r) => { write(`${r}/a.js`, "x"); write(`${r}/docs/b.js`, "x"); }, ["--skip", `a.js=${why}`, "--skip", `docs/=${why}`]);
+  ok(v.made.includes(`- a.js (${why})\n`) && v.made.includes(`- docs/b.js (${why})\n`), v.made);
+  const x = v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js" }) })]); holds(x, "DONE"); same(x.json.skipped.map((s) => `${s.file} ${s.why}`).join(), `a.js ${why},docs/b.js ${why}`, "skipped");
+});
+test("F17", "a reason may mention a folder and another reason, and is kept whole", (d) => {
+  const why = "unrelated: examples live under docs/=generated: marks generated files", v = review(d, "code", (r) => { write(`${r}/a.js`, "x"); write(`${r}/docs/b.js`, "x"); }, ["--skip", `a.js=${why}`]);
+  ok(v.made.includes(`- a.js (${why})\n`) && v.made.includes("- docs/b.js (added)\n"), v.made);
+  const folder = evidence(v.r, ["request", "code", "--skip", `docs/=${why}`]); exit(folder, 1); has(folder, "reword it"); same(folder.out, "", "a folder name with an unclear end"); // could mean a folder inside docs/
+  rejected(v.check([v.job()]), "as read: docs/b.js"); const x = v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js\ndocs/b.js" }) })]); holds(x, "DONE"); same(JSON.stringify(x.json.skipped), JSON.stringify([{ file: "a.js", why }]), "skipped");
+});
+test("F17", "an exclusion given again never leaves out anything else", (d) => {
+  const odd = "docs/=generated: archive.js", v = review(d, "code", (r) => { write(`${r}/${odd}`, "x"); write(`${r}/docs/notes.md`, "x"); });
+  const ask = (...skips) => evidence(v.r, ["request", "code", ...skips.flatMap((s) => ["--skip", s])]), refusedAgain = (...skips) => { const x = ask(...skips); exit(x, 1); has(x, "already left out"); same(x.out, "", "printed a request"); };
+  const once = ask(`${odd}=unrelated: x`); exit(once, 0); has(once, "- docs/notes.md (added)\n"); has(once, `- ${odd} (unrelated: x)\n`);
+  refusedAgain(`${odd}=unrelated: x`, `${odd}=unrelated: x`); refusedAgain("docs/notes.md=unrelated: x", "docs/notes.md=immaterial: y"); refusedAgain("docs/=unrelated: x", "docs/notes.md=unrelated: x"); refusedAgain("docs/=unrelated: x", "docs/=unrelated: x");
+  const both = ask("docs/notes.md=unrelated: one", "docs/=unrelated: rest"); exit(both, 0); has(both, "- docs/notes.md (unrelated: one)\n"); has(both, `- ${odd} (unrelated: rest)\n`); has(both, "- new.js (added)\n");
+});
+test("F15", "leaving out one end of a move keeps the other", (d) => {
+  const moved = (r) => { fs.mkdirSync(`${r}/docs`); git(r, "mv", "a.js", "docs/moved.js"); }, v = review(d, "code", moved, ["--skip", "docs/=unrelated: x"]);
+  ok(v.made.includes("- a.js (deleted)\n") && v.made.includes("- docs/moved.js (unrelated: x)"), v.made); rejected(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js" }) })]), "as read: a.js");
+  has(evidence(v.r, ["request", "code", "--skip", "a.js=unrelated: x"]), "- docs/moved.js (added)"); has(evidence(v.r, ["request", "code"]), "- docs/moved.js (renamed from a.js)");
+});
+test("F15", "a folder without a changed file, a part of a name and a bare folder name are refused", (d) => {
+  const v = review(d, "code", (r) => { write(`${r}/docs/a.js`, "x"); write(`${r}/:x/a.js`, "x"); });
+  for (const s of ["doc/", "ocs/", "docs", "/docs/", "./docs/", ":docs/", " docs/", '"docs/"', "docs//", '":x', "x/", "/"]) { const x = evidence(v.r, ["request", "code", "--skip", `${s}=unrelated: x`]); exit(x, 1); has(x, "not among the files to review"); same(x.out, "", s); }
+});
+test("F11", "the command for a staged version shows it, whatever the file is called", (d) => {
+  const names = ["my notes.md", "it's.md", 'a"b.md', "line\nbreak.md", "tệp.md", "$HOME.md", "1:x.md", ":y.md"];
+  const v = review(d, "code", (r) => { for (const f of names) write(`${r}/${f}`, `staged ${f}`); git(r, "add", "."); for (const f of names) fs.rmSync(`${r}/${f}`); });
+  const seen = [...v.made.matchAll(/version, read it with: (git show .*)\)$/gm)].map((m) => spawnSync("bash", ["-c", m[1]], { cwd: v.r, encoding: "utf8" }).stdout);
+  same(JSON.stringify(seen.sort()), JSON.stringify(names.map((f) => `staged ${f}`).sort()), "contents");
+});
+test("F11", "leaving everything out, or having no change, is not a review", (d) => {
+  const v = review(d); let r = evidence(v.r, ["request", "code", "--skip", "new.js=immaterial: x"]); exit(r, 1); has(r, "no changed file is left");
+  fs.rmSync(`${v.r}/new.js`); r = evidence(v.r, ["request", "code"]); exit(r, 1); has(r, "--base"); exit(evidence(v.r, ["request", "plan"]), 0);
+});
+test("F11", "same code, other scope: a file cannot be left out after the review", (d) => {
+  const v = review(d, "code", (r) => write(`${r}/a.js`, "x")), args = ["--skip", "a.js=unrelated: x"];
+  rejected(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js" }) })], { args }), "scope is not the one that was requested");
+  holds(v.check([v.job()]), "DONE"); rejected(v.check([v.job()], { args }), "scope is not the one that was requested");
+});
+test("F11", "committed work is compared with the point where the branch began", (d) => {
+  const setup = (r) => { git(r, "checkout", "-qb", "topic"); committed(r, "c.js"); git(r, "rm", "-q", "a.js"); git(r, "commit", "-qm", "gone"); git(r, "checkout", "-q", "main"); committed(r, "other.js"); git(r, "checkout", "-q", "topic"); };
+  const v = review(d, "code", setup, ["--base", "main"]), x = v.check([v.job()]);
+  rejected(x, "does not list"); same(x.json.files_to_review.map((f) => `${f.file} ${f.what}`).sort().join(), "a.js deleted,c.js added,new.js added", "files");
+  holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "a.js\nc.js\nnew.js" }) })]), "DONE");
+  exit(evidence(v.r, ["request", "code", "--base", "nowhere"]), 1);
+});
+test("F11", "wrong worktree and wrong repository", (d) => {
+  const v = review(d); git(v.r, "worktree", "add", "-q", `${d}/w2`); write(`${d}/w2/new.js`, "untracked\n"); const other = repo(d, "other"); write(`${other}/new.js`, "untracked\n");
+  for (const w of [`${d}/w2`, other]) rejected(v.check([v.job()], { args: ["--repo", w] }), "made for another worktree");
+});
+for (const purpose of ["plan", "consult"]) test("F11", `a ${purpose} review needs no changed file, and no file is undecided`, (d) => {
+  const v = review(d, purpose, (r) => committed(r, ".env.example")), x = v.check([v.job({ answer: v.answer("PASS", undefined, { files: "none" }) })]);
+  holds(x, "DONE"); same(x.json.not_covered.length, 1, "not covered"); exit(evidence(v.r, ["request", purpose, "--skip", "new.js=unrelated: x"]), 1);
+});
+test("F11", "a repair review covers the whole change, or what came after a commit", (d) => {
+  const v = review(d, "repair", (r) => write(`${r}/a.js`, "x")); rejected(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js" }) })]), "as read: a.js");
+  fs.mkdirSync(`${d}/2`); const w = review(`${d}/2`, "repair", (r) => { git(r, "checkout", "-qb", "topic"); committed(r, "c.js"); }, ["--base", "HEAD"]);
+  const x = w.check([w.job({ answer: w.answer("PASS", undefined, { files: "new.js" }) })]); holds(x, "DONE"); same(x.json.compared_with, git(w.r, "rev-parse", "HEAD").trim(), "base");
+});
+test("F11", "a committed change that is undone only in the index and on disk is still part of the review", (d) => {
+  const setup = (r) => { git(r, "checkout", "-qb", "topic"); write(`${r}/a.js`, "changed\n"); git(r, "commit", "-qam", "change"); write(`${r}/a.js`, "one\n"); git(r, "add", "a.js"); };
+  const v = review(d, "code", setup, ["--base", "main"]); rejected(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js" }) })]), "as read: HEAD:a.js");
+  ok(v.made.includes('- HEAD:a.js (committed version, read it with: git show HEAD:a.js)\n'), v.made);
+  holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js\nHEAD:a.js" }) })]), "DONE");
+});
+test("F13", "a finding below or inside the list of files is still read", (d) => {
+  const v = review(d); holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "- new.js\n- a.js - [P1] wrong result" }) })]), "REVIEW_PENDING");
+  holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js\n\n1. [P1] new.js:1 - wrong" }) })]), "BLOCKED");
+});
+test("F11", "a changed file that may hold secrets is never requested, and holds the review back", (d) => {
+  const setup = (r) => { committed(r, ".env.example"); write(`${r}/.env.example`, "B=2"); git(r, "add", "-f", ".env.example"); }, v = review(d, "code", setup), jobs = [v.job()];
+  ok(!v.made.includes("- .env.example (") && v.made.includes("must not be opened"), v.made);
+  const x = v.check(jobs); holds(x, "REVIEW_PENDING"); same(x.json.undecided.join(), ".env.example", "undecided");
+  const out = v.check(jobs, { args: ["--outside", ".env.example"] }); exit(out, 1); has(out, "Git shows a change in .env.example");
+  has(evidence(v.r, ["request", "code", "--skip", ".env.example=unrelated: edited by the owner"]), "- .env.example (unrelated: edited by the owner)");
+});
+test("F11", "a result names the release its script belongs to", (d) => { const v = review(d); same(v.check([v.job()]).json.release, sha(manifest(PACKAGE)), "release"); });
+
+// name -> [job times, reason or nothing if valid]. The times are made for one request, from the time in its ID: at(ms) is that time plus ms.
+// Times made in advance would be too old by the time a slow machine reaches the test.
+const times = {
+  "valid times": [(at) => ({ startedAt: at(0), completedAt: at(20) })],
+  "start and completion in the same instant": [(at) => ({ startedAt: at(0), completedAt: at(0) })],
+  "whole seconds": [(at) => ({ startedAt: at(1000).replace(/\.\d+/, ""), completedAt: at(2000).replace(/\.\d+/, "") })],
+  "a zone offset": [(at) => ({ startedAt: at(7201000).replace("Z", "+02:00"), completedAt: at(-12598000).replace("Z", "-03:30") })],
+  "an invalid start": [() => ({ startedAt: "banana" }), "no valid start time"], "an invalid completion": [() => ({ completedAt: "banana" }), "no valid completion time"],
+  "a missing start": [() => ({ startedAt: undefined }), "no valid start time"], "a missing completion": [() => ({ completedAt: null }), "no valid completion time"],
+  "a number instead of a time": [(at) => ({ startedAt: Date.parse(at(0)) }), "no valid start time"], "a time without a zone": [(at) => ({ startedAt: at(0).replace("Z", "") }), "no valid start time"],
+  "a day that does not exist": [() => ({ completedAt: "2027-02-30T10:00:00Z" }), "no valid completion time"],
+  "more digits than can be compared": [(at) => ({ startedAt: at(0).replace("Z", "9Z") }), "no valid start time"],
+  "completion before start": [(at) => ({ startedAt: at(3000), completedAt: at(2000) }), "completed before it started"],
+  "a start before the request": [(at) => ({ startedAt: at(-60000), completedAt: at(0) }), "before the request"],
+  "times in the future": [(at) => ({ startedAt: at(0), completedAt: at(3600000) }), "in the future"],
+};
+const timesFor = (name, id) => { const [, y, mo, d, h, mi, s] = /-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z-/.exec(id), asked = Date.UTC(y, mo - 1, d, h, mi, s); return times[name][0]((ms) => new Date(asked + ms).toISOString()); };
+const judge = (v, name) => { const x = v.check([v.job(timesFor(name, v.id))]), reason = times[name][1]; if (reason) rejected(x, reason); else holds(x, "DONE"); };
+for (const name of Object.keys(times)) test("F12", name, (d) => judge(review(d), name));
+test("F16", "every case still holds when its request is made long after this suite started", (d) => {
+  // The tool runs with a clock that is two hours ahead of this process, so a time taken from this process, early or late, does not fit.
+  const clock = `${d}/clock.cjs`, env = { NODE_OPTIONS: `--require "${clock}"` };
+  write(clock, "const Real = Date, now = () => Real.now() + 7200000; globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(now()); } static now() { return now(); } };");
+  const v = review(d, "code", undefined, [], env); for (const name of Object.keys(times)) try { judge(v, name); } catch (e) { throw new Error(`${name}: ${e.message}`); }
+  rejected(v.check([v.job()]), "before the request"); // the shifted clock is in use: a time from this process is refused
+});
+
+test("C01", "a folder that cannot be inspected leaves its excluded file undecided, but stops for an ordinary file", (d) => {
+  if (process.getuid?.() === 0) throw new Skip("root ignores file modes");
+  const lock = (r) => fs.chmodSync(`${r}/locked`, 0), open = (r) => fs.chmodSync(`${r}/locked`, 0o700);
+  const v = review(d, "code", (r) => { committed(r, "locked/inner/.env"); lock(r); });
+  const x = v.check([v.job()]); holds(x, "REVIEW_PENDING"); same(x.json.undecided.sort().join(), "locked/,locked/inner/.env", "undecided");
+  holds(v.check([v.job()], { args: ["--outside", "locked/inner/.env", "--outside", "locked/"] }), "DONE"); open(v.r);
+  const r = repo(d, "b"); committed(r, "locked/inner/x.js"); lock(r); const s = evidence(r, ["state"]); open(r); refused(s); has(s, "cannot inspect locked/inner/x.js");
+});
+test("C01", "two names that are not UTF-8 stay apart", (d) => {
+  const r = repo(d), add = (hex) => fs.writeFileSync(Buffer.concat([Buffer.from(`${r}/`), Buffer.from(hex, "hex"), Buffer.from(".env")]), "A=1");
+  try { add("ff"); add("fe"); } catch (e) { throw new Skip(`this file system refuses such names (${e.code})`); }
+  const s = evidence(r, ["state"]); has(s, 'Not covered: "\\377.env"'); has(s, 'Not covered: "\\376.env"');
+});
+test("C01", "unusual names are quoted, so none can pass for another", (d) => { // the same rule as above, on every system
+  const v = review(d, "code", (r) => committed(r, 'a"b.env', "a\nb.env", "é.env")), x = v.check([v.job()]);
+  same(x.json.undecided.sort().join(" "), '"a\\012b.env" "a\\042b.env" é.env', "undecided");
+  same(v.check([v.job()], { args: ["--outside", '"a\\012b.env"'] }).json.undecided.length, 2, "one declaration rules out one file");
+});
+test("C01", "a build with the same version but other contents fails the release gate", (d) => {
+  const h = home(d), older = otherVersion(d, read(`${PACKAGE}/VERSION`).trim()); exit(installer(h, ["install"], { from: older }), 0);
+  exit(installer(h, ["verify"]), 0); const r = installer(h, ["verify", sha(manifest(PACKAGE))]); exit(r, 1); has(r, "Intact, but this is release");
+  ok(/verify EXPECTED_RELEASE_ID/.test(read(`${PACKAGE}/tests/acceptance-cases.md`)), "the gate does not ask for the expected release");
+});
+
+test("F05", "the policy defines every status once and never counts an open P0 or P1 as done", () => {
+  const text = read(`${PACKAGE}/rules/development.md`);
+  for (const s of ["DONE_SIMPLE", "DONE", "DONE_WITH_OPEN_P2", "REVIEW_PENDING", "NEEDS_DECISION", "BLOCKED"]) same(text.split(`- \`${s}\`:`).length, 2, s);
+  ok(text.includes("An open P0 or P1 is always `BLOCKED` or `NEEDS_DECISION`"), "the rule for P0 and P1 is missing");
+  ok(text.includes("a required check still fails"), "failing checks are not covered");
+});
+
+test("X18", "nothing but the home folder, the temporary folder and the chat's own ID is taken from the environment", () => {
+  const code = read(`${PACKAGE}/scripts/codex-evidence.mjs`), shell = read(`${PACKAGE}/scripts/install.sh`) + read(`${PACKAGE}/scripts/codex-evidence.sh`);
+  same([...new Set([...code.matchAll(/process\.env\b(?:\.(\w+))?/g)].map((m) => m[1] ?? "all"))].sort().join(), "CODEX_COMPANION_SESSION_ID,all", "helper"); // all: passed on to Git without GIT_*
+  same([...new Set([...shell.matchAll(/\$\{?([A-Z][A-Z_]+)\b/g)].map((m) => m[1]))].filter((n) => !["FILES", "PKG", "RULE", "STORE"].includes(n)).sort().join(), "HOME,TMPDIR", "installer");
+});
+
+test("X17", "the version is the same everywhere", () => {
+  const v = read(`${PACKAGE}/VERSION`).trim();
+  ok(read(`${PACKAGE}/rules/development.md`).startsWith(`<!-- DEVHARNESS-POLICY v${v}:`), "rule"); ok(read(`${PACKAGE}/README.md`).startsWith(`# DevHarness Policy ${v}\n`), "README");
+  ok(read(`${PACKAGE}/CHANGELOG.md`).startsWith(`# Changelog\n\n## ${v} `), "changelog");
+});
+
+// ------------------------------------------------------------------ the tests themselves
+
+if (filter !== "valid installation") test("X15", "a failing check makes this command fail", (d) => {
+  const p = copyPackage(`${d}/p`); fs.appendFileSync(`${p}/README.md`, "x");
+  const r = run("node", [`${p}/tests/run.mjs`, "valid installation"]); exit(r, 1); has(r, "1 failed");
+});
+
+const unlock = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) { fs.chmodSync(path.join(d, e.name), 0o700); unlock(path.join(d, e.name)); } };
+unlock(TOP);
+fs.rmSync(TOP, { recursive: true, force: true });
+const n = (r) => results.filter((x) => x.result === r).length;
+console.log(`\n${n("PASS")} passed, ${n("FAIL")} failed, ${n("SKIP")} skipped, ${results.length} in total. No provider was called.`);
+process.exitCode = n("FAIL") || !results.length ? 1 : 0;
