@@ -2,7 +2,7 @@
 
 **Claude Code does the work. Codex checks it. You decide what matters.**
 
-[Website](https://hoanghadu.github.io/dev-harness/) · [Tiếng Việt](https://hoanghadu.github.io/dev-harness/vi/) · [Changelog](CHANGELOG.md) · [Limitations](LIMITATIONS.md)
+[Website](https://hoanghadu.github.io/dev-harness/) · [Tiếng Việt](https://hoanghadu.github.io/dev-harness/vi/) · [Releases](https://github.com/hoanghadu/dev-harness/releases) · [Changelog](CHANGELOG.md) · [Limitations](LIMITATIONS.md)
 
 DevHarness Policy is a set of rules for Claude Code. You ask for a change in plain words. Claude picks as much process as the risk calls for, builds and tests the change, has Codex review it independently, and reports one clear status.
 

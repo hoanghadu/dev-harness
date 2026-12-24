@@ -13,7 +13,7 @@ let failed = 0, count = 0;
 function test(name, expected, change) {
   const dir = path.join(TOP, String(++count)), at = (f) => path.join(dir, f);
   const names = fs.readFileSync(path.join(ROOT, "SHA256SUMS"), "utf8").trim().split("\n").map((l) => l.slice(66));
-  const site = ["art.mjs", "build.mjs", "layout.mjs", "releases.json", "social.png", "style.css", "content/en.mjs", "content/vi.mjs"].map((f) => `site/${f}`);
+  const site = ["art.mjs", "build.mjs", "layout.mjs", "releases.json", "social.png", "style.css", "content/en.mjs", "content/vi.mjs"].map((f) => `site/${f}`).concat("LICENSE");
   for (const f of ["SHA256SUMS", ...names, ...site]) { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), at(f)); }
   const edit = (f, fn) => { const old = fs.readFileSync(at(f), "utf8"), now = fn(old); if (now === old) throw new Error(`${name}: the test changed nothing in ${f}`); fs.writeFileSync(at(f), now); };
   const put = (f, text) => fs.writeFileSync(at(f), text);
@@ -47,7 +47,7 @@ test("no Vietnamese notes", 'has no notes in "vi"', ({ notes }) => notes((r) => 
 test("notes copied from another release", "is used twice", ({ notes }) => notes((r) => { r[0].vi[0] = `${r[1].vi[0]} `; }));
 test("a section renamed in one language", "do not have the same sections", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace('id="different"', 'id="khac"')));
 test("a row missing in one language", "differ in structure", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace(/^ {2}\[status\("stop".*\n/m, "")));
-test("a link to the private repository", "links to the private repository", ({ edit }) => edit("site/layout.mjs", (s) => s.replace('<p class="tools">', '<p class="tools"><a href="${REPO}">x</a>')));
+test("a link to a file that is gone", "links to a file that does not exist: docs/gone.md", ({ edit }) => edit("site/content/en.mjs", (s) => s.replace("docs/troubleshooting.md", "docs/gone.md")));
 
 fs.rmSync(TOP, { recursive: true });
 console.log(`${count - failed} passed, ${failed} failed`);

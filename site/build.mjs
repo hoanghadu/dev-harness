@@ -49,7 +49,7 @@ for (const { page, html } of pages) {
   const known = ids(html);
   need(new Set(known).size === known.length, `${page.lang}: an id is used twice`);
   for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) need(known.includes(target), `${page.lang}: link to missing section #${target}`);
-  need(!html.includes(`href="${REPO}`), `${page.lang}: links to the private repository, which readers cannot open`);
+  for (const [, file] of html.matchAll(new RegExp(`href="${REPO}/blob/main/([^"#]+)`, "g"))) need(fs.existsSync(path.join(ROOT, file)), `${page.lang}: links to a file that does not exist: ${file}`);
   need(!/undefined|\[object |NaN/.test(html), `${page.lang}: a value is missing in the page`);
 }
 need(ids(pages[0].html).join() === ids(pages[1].html).join(), "the two languages do not have the same sections");

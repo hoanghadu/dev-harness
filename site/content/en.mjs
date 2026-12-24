@@ -9,7 +9,7 @@ export default {
   description: "Development rules for Claude Code. Claude carries a task from request to report, Codex reviews it independently, and you decide on product and risk.",
   ui: { skip: "Skip to content", nav: "Sections", other: "Tiếng Việt", otherLang: "vi", start: "Install it", version: "Version", releases: "Releases",
     releasesIntro: "This page is rebuilt with every release, so it always describes the latest version.", releaseId: "Release id of version",
-    older: "Earlier releases", licence: "MIT License", copy: "Copy", copied: "Copied", failed: "Select and copy" },
+    older: "Earlier releases", licence: "MIT License", source: "Source code", issues: "Report a problem", downloads: "Releases on GitHub", changelog: "Full changelog", copy: "Copy", copied: "Copied", failed: "Select and copy" },
   nav: [["why", "Why"], ["how", "How it works"], ["compare", "Compare"], ["start", "Get started"], ["faq", "Q&amp;A"], ["releases", "Releases"]],
   headline: "Claude Code does the work. Codex checks it. You decide what matters.",
   lead: `<p>DevHarness Policy is a set of rules for Claude Code. Ask for a change in plain words. Claude picks as much process as the risk calls for, builds and tests the change, has a second AI model review it, and tells you honestly where it stands.</p>`,
@@ -128,14 +128,13 @@ ${cards("points", [
 <li><strong>Review costs time and usage</strong> on both subscriptions, and there is no automatic replacement if one runs out.</li>
 <li><strong>It is made for Claude Code with Codex.</strong> Other agents are not supported.</li>
 </ul>
-<p>All known limitations are in <code>LIMITATIONS.md</code> in the package.</p>
+<p>${link(`${REPO}/blob/main/LIMITATIONS.md`, "All known limitations")}</p>
 </section>
 
 <section class="band" id="start"><h2>Get started</h2>
 <ol class="route down">
 <li><h3>What you need</h3>
 <ul>
-<li>Access to the repository. It is private at the moment, so its owner has to invite your GitHub account</li>
 <li>Claude Code, Node and Git, on macOS or Linux</li>
 <li>The official Codex plugin, with Codex signed in. In Claude Code:</li>
 </ul>
@@ -147,7 +146,7 @@ ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 <li><h3>Let Codex out of the sandbox, if you use it</h3>
 <p>With Claude Code's sandbox on, Codex cannot start, so work that needs a review ends as <code>REVIEW_PENDING</code>, and Critical work stops before its risky part as <code>BLOCKED</code> or <code>NEEDS_DECISION</code>. You can allow it per project by merging this into <code>.claude/settings.local.json</code>:</p>
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
-<p>The matching command then runs with your full access. Read what you accept with it in <code>docs/sandbox-compatibility.md</code> before you add the line.</p></li>
+<p>The matching command then runs with your full access. ${link(`${REPO}/blob/main/docs/sandbox-compatibility.md`, "Read what you accept with it")} before you add the line.</p></li>
 <li><h3>Ask for something</h3>
 <p>Open a new chat, since older ones still have the old rules, and write what you want:</p>
 ${table(["You write", "What to expect"], [
@@ -158,7 +157,7 @@ ${table(["You write", "What to expect"], [
   ["“What does this function do?”", "Just an answer, with no workflow around it"],
 ])}</li>
 <li><h3>Add your project's facts (optional)</h3>
-<p>Copy the parts you need from <code>templates/project-guardrails.md</code> into the project's CLAUDE.md or AGENTS.md: which checks to run, what data is sensitive, what always needs your go-ahead. On project matters, these instructions win.</p></li>
+<p>Copy the parts you need from ${link(`${REPO}/blob/main/templates/project-guardrails.md`, "the project template")} into the project's CLAUDE.md or AGENTS.md: which checks to run, what data is sensitive, what always needs your go-ahead. On project matters, these instructions win.</p></li>
 </ol>
 <h3>Everyday commands</h3>
 ${table(["Goal", "Command"], [
@@ -168,12 +167,14 @@ ${table(["Goal", "Command"], [
   ["List the saved states", "<code>sh ~/dev-harness-policy/scripts/install.sh backups</code>"],
   ["Remove it", "<code>sh ~/dev-harness-policy/scripts/install.sh remove</code>"],
 ])}
-<p>In <code>~/dev-harness-policy/docs</code> you will find <code>troubleshooting.md</code> for problems and <code>rollback.md</code> for going back to an earlier state.</p>
+<p>${link(`${REPO}/blob/main/docs/troubleshooting.md`, "Troubleshooting")} · ${link(`${REPO}/blob/main/docs/rollback.md`, "Going back to an earlier state")}</p>
 </section>
 
 <section class="band tint" id="faq"><h2>Questions and answers</h2>
 ${faq([
-  ["Can I get the code, and what may I do with it?", "The repository is private, so you need an invitation from its owner. The code is under the MIT License: whoever receives a copy may use, change and share it, as long as the copyright and licence text stay with it."],
+  ["What may I do with the code?", "It is open source under the MIT License. You may use, change and share it, also commercially, as long as the copyright and licence text stay with it."],
+  ["Do I need AgentKit?", "No. DevHarness needs Claude Code, Node, Git and the Codex plugin, and never calls AgentKit. AgentKit is a separate collection of skills. If you have none of it, nothing is missing, and the sentence about it in the rules has no effect."],
+  ["What if I already use AgentKit?", "Both can stay installed, because the installer does not touch AgentKit's files. Claude then reads the rules of both. Where they disagree about the workflow, the DevHarness rules say that DevHarness decides. Skills for a single step, such as interface design, remain useful. Skills that run a whole build, review or shipping loop, such as <code>ak-cook</code>, should not be used for the same task. These are instructions, so Claude may occasionally follow the wrong set, and two sets take up more of each session's context."],
   ["Do I need both a Claude and a Codex subscription?", "You need access to both for the full workflow. Without Codex, Simple tasks work normally. Standard work and the reversible parts of Complex work are finished and end as <code>REVIEW_PENDING</code>. For Critical work, Claude only investigates and prepares, then reports <code>BLOCKED</code> or <code>NEEDS_DECISION</code>."],
   ["Does it slow down small tasks?", "Hardly. A Simple task gets an edit, a targeted check and a report. Plain questions get a plain answer."],
   ["Why not let Claude review its own code?", "It does check its own work. But a reviewer that shares the author's assumptions tends to miss the same things. A different model is no guarantee, only a more independent look."],

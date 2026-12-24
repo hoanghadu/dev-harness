@@ -2,9 +2,9 @@
 
 This repository is the package (root, `docs/`, `rules/`, `scripts/`, `templates/`, `tests/`) and its website (`site/`). The installer copies only the files listed in `FILES` in `scripts/install.sh`.
 
-## Every release updates the website
+## Preparing a release
 
-The owner requires it. A changed package file means a new version, never the same version with other contents. In one change:
+The owner requires that every release updates the documentation, the website and GitHub Releases together. A changed package file means a new version, never the same version with other contents. In one change:
 
 1. Set the version in `VERSION`, the first line of `README.md`, the first line of `rules/development.md`, and "the X release folder" in `docs/rollback.md`.
 2. Add the entry at the top of `CHANGELOG.md`, and the same version and date with notes in English and Vietnamese at the top of `site/releases.json`. Its `changelog` value ties the notes to the entry; the build prints the right one.
@@ -12,12 +12,19 @@ The owner requires it. A changed package file means a new version, never the sam
 4. Update `README.md` if the introduction, installation or commands changed.
 5. Regenerate the manifest last, in its present order: `awk '{print $2}' SHA256SUMS | xargs shasum -a 256 > sums.tmp && mv sums.tmp SHA256SUMS`
 
-The repository is private and the site is public, so the site names files of the package but never links to the repository; the build checks this. If the owner makes the repository public, change the access notes in "Get started" and the Q&A.
+## Publishing a release
 
-A push to `main` publishes the site through `.github/workflows/pages.yml`.
+A version is out only when the owner has pushed it. Until then the website and GitHub still show the one before, so say so in the report instead of calling the release finished. After the owner's push to `main`, `.github/workflows/pages.yml` does the rest, in this order:
+
+1. It repeats the checks below, except the offline suite, and stops if a released version now has other package files.
+2. `.github/release.mjs` creates the GitHub Release and tag `vX.Y.Z` from the changelog entry, the Vietnamese notes and the release id. It also adds releases missing for earlier versions in the Git history, and corrects notes that differ. Never create or edit a release by hand: change `CHANGELOG.md` or `site/releases.json`.
+3. It publishes the website and checks that both live pages show the version.
+
+Then confirm the result: `gh run list --limit 1`, `gh release list --limit 3`, and both live pages. If the repository's description or topics no longer fit, tell the owner. Versions before 1.0.6 are older than the Git history and have no release.
 
 ## Checks
 
 - `node tests/run.mjs`: the offline suite. It copies the whole folder for many tests, so keep large files out of it. Filters such as `node tests/run.mjs F06` can run in parallel.
+- `node .github/release.test.mjs`: tests the GitHub Release script without contacting GitHub. `node .github/release.mjs check` looks for changed released versions.
 - `node site/test.mjs`: shows that the build stops for each kind of forgotten update.
 - `node site/build.mjs`: fails if the site does not match the release. Then look at both pages in `site/dist`, on a phone width too.
