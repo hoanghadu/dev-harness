@@ -72,7 +72,7 @@ The owner has to be able to decide from the last line alone. In plain words, it 
 - what was reviewed, and no more than `check` confirmed. Only if Codex never started has nobody else read the change. If it started but no review verified, say that the review does not count and that it is unknown what Codex read
 - what the owner can choose, your recommendation first: allow one more check, restore access to Codex, accept the change as it is, or whatever fits the reason.
 
-For example: "`Standard: REVIEW_PENDING`: Codex could not start (EPERM in the sandbox), so nobody else has read the change. Add the sandbox exception and I will ask again (recommended), or accept it without a review."
+For example: "`Standard: REVIEW_PENDING`: Codex could not start (EPERM in the sandbox), so nobody else has read the change. The repair limit is not reached. Add the sandbox exception and I will ask again (recommended), or accept it without a review."
 
 ## Coming back to REVIEW_PENDING
 
