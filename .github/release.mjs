@@ -42,6 +42,8 @@ const tags = new Set(git("tag", "--list").split("\n"));
 for (const { version, commit } of versions) {
   const problem = damage(commit);
   if (problem) stop(`Version ${version} at ${commit.slice(0, 7)}: ${problem}.`);
+  const tagged = tags.has(`v${version}`) && damage(`v${version}`);
+  if (tagged) stop(`The tag v${version}: ${tagged}.`);
   if (tags.has(`v${version}`) && git("show", `v${version}:SHA256SUMS`) !== git("show", `${commit}:SHA256SUMS`)) stop(`Version ${version} is already released with other package files. Changed package files need a new version, see CLAUDE.md.`);
 }
 if (mode === "check") { console.log(`${versions.length} versions to release or released, all intact.`); process.exit(0); }
@@ -66,8 +68,8 @@ After installing, compare it with \`sh ~/dev-harness-policy/scripts/install.sh v
 const found = JSON.parse(run("gh", ["release", "list", "--limit", "1000", "--json", "tagName,isDraft"])), existing = new Set(found.map((r) => r.tagName));
 const draft = found.find((r) => r.isDraft && versions.some((v) => r.tagName === `v${v.version}`));
 if (draft) stop(`${draft.tagName} exists only as a draft that nobody else can see. Delete the draft, then run this again.`);
-// GitHub refuses (403) to let a workflow's token tag a commit whose workflow files differ from those on main. The owner can push such a tag.
-const blocked = versions.filter((v) => !existing.has(`v${v.version}`) && !tags.has(`v${v.version}`) && git("diff", "--name-only", v.commit, "HEAD", "--", ".github/workflows")).reverse();
+// GitHub refuses (403) to let a workflow's token tag a commit that adds or changes workflow files compared with main. The owner can push such a tag.
+const blocked = versions.filter((v) => !existing.has(`v${v.version}`) && !tags.has(`v${v.version}`) && git("diff", "--name-only", "--no-renames", "--diff-filter=d", "HEAD", v.commit, "--", ".github/workflows")).reverse();
 if (blocked.length) stop(`GitHub does not let this workflow tag older commits with other workflow files. The owner has to push these tags, then rerun the newest run:\n${blocked.map((v) => `git tag v${v.version} ${v.commit}`).join("\n")}\ngit push origin ${blocked.map((v) => `v${v.version}`).join(" ")}`);
 const plain = (s) => s.replace(/\r/g, "").trim();
 for (const v of versions.reverse()) {
