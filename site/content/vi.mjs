@@ -66,12 +66,12 @@ ${table(["Trạng thái", "Ý nghĩa", "Bạn cần làm gì"], [
 ${table(["Mức", "Ý nghĩa", "Ví dụ", "Ảnh hưởng tới trạng thái"], [
   [severity(0), "Mất dữ liệu, lỗ hổng bảo mật nặng, hoặc hướng làm sai từ gốc", "Mở bộ lọc thì người dùng nằm ngoài khoảng ngày bị xoá", "Không bao giờ được coi là xong: <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>"],
   [severity(1), "Chức năng chính sai, một phần quan trọng bị hỏng, hoặc có vấn đề bảo mật đáng kể", "Danh sách hiện cả người dùng của công ty khác", "Không bao giờ được coi là xong: <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>"],
-  [severity(2), "Lỗi có thật nhưng ảnh hưởng hạn chế, hoặc thiếu một test quan trọng", "Thiếu những người đăng ký vào ngày cuối", "Phải sửa hoặc chứng minh là sai thì mới được <code>DONE</code>. Nếu không thì là <code>REVIEW_PENDING</code>, hoặc <code>DONE_WITH_OPEN_P2</code> khi chủ động để lại và nêu lý do"],
+  [severity(2), "Lỗi có thật nhưng ảnh hưởng hạn chế, hoặc thiếu một test quan trọng", "Thiếu những người đăng ký vào ngày cuối", "Phải sửa hoặc chứng minh là sai thì mới được <code>DONE</code>. Nếu không thì là <code>REVIEW_PENDING</code>, hoặc <code>DONE_WITH_OPEN_P2</code> khi chủ động để lại, có nêu lý do và kết luận không phải là <code>BLOCK</code>"],
   [severity(3), "Lỗi nhỏ", "Hai biến có tên dễ nhầm", "Không cản trở <code>DONE</code>"],
 ])}
 <p>Claude luôn đối chiếu từng phát hiện với code trước. Phát hiện đã được chứng minh là sai thì không còn tính. Ý tưởng tuỳ chọn được ghi là gợi ý và không có mức.</p>
 <h3>Kết luận của Codex</h3>
-<p>Mỗi review còn kết thúc bằng một kết luận. Kết luận không bao giờ lấn át các phát hiện: <code>PASS</code> mà còn một P1 thì vẫn chưa xong.</p>
+<p>Mỗi review còn kết thúc bằng một kết luận. Bên nào nghiêm khắc hơn thì tính theo bên đó. <code>PASS</code> mà còn một P1 thì vẫn chưa xong, còn <code>BLOCK</code> thì không được <code>DONE</code> dù không có phát hiện nào, cho tới khi có bằng chứng hoặc một lần kiểm tra mới giải quyết được.</p>
 ${table(["Kết luận", "Ý nghĩa"], [
   ["<code>PASS</code>", "Không còn gì phải sửa"],
   ["<code>PASS_WITH_MINOR_NOTES</code>", "Chỉ có phát hiện mức P3"],

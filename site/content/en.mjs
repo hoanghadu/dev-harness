@@ -66,12 +66,12 @@ ${table(["Status", "Meaning", "What you do"], [
 ${table(["Level", "Meaning", "Example", "Effect on the status"], [
   [severity(0), "Data loss, a severe security problem, or a fundamentally wrong approach", "Opening the filter deletes users outside the chosen dates", "Never done: <code>BLOCKED</code> or <code>NEEDS_DECISION</code>"],
   [severity(1), "The main function is wrong, something important broke, or a significant security problem", "The list also shows users of other companies", "Never done: <code>BLOCKED</code> or <code>NEEDS_DECISION</code>"],
-  [severity(2), "A real defect with limited effect, or an important test is missing", "Users who signed up on the last day are missing", "Fixed or disproved before <code>DONE</code>. Otherwise <code>REVIEW_PENDING</code>, or <code>DONE_WITH_OPEN_P2</code> if it is left on purpose with a reason"],
+  [severity(2), "A real defect with limited effect, or an important test is missing", "Users who signed up on the last day are missing", "Fixed or disproved before <code>DONE</code>. Otherwise <code>REVIEW_PENDING</code>, or <code>DONE_WITH_OPEN_P2</code> if it is left on purpose with a reason and the verdict is not <code>BLOCK</code>"],
   [severity(3), "Minor", "Two variables have confusing names", "Does not hold back <code>DONE</code>"],
 ])}
 <p>Claude checks each finding against the code first. A finding that is proven wrong no longer counts. Optional ideas are marked as suggestions and have no level.</p>
 <h3>What Codex concludes</h3>
-<p>Each review also ends with one verdict. It never outweighs the findings: a <code>PASS</code> with an open P1 is still not done.</p>
+<p>Each review also ends with one verdict. The stricter of the two counts. A <code>PASS</code> with an open P1 is not done, and a <code>BLOCK</code> prevents <code>DONE</code> even without a single finding, until evidence or a new check settles it.</p>
 ${table(["Verdict", "Meaning"], [
   ["<code>PASS</code>", "Nothing left to fix"],
   ["<code>PASS_WITH_MINOR_NOTES</code>", "Only P3 findings"],
