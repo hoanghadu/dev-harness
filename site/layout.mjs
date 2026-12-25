@@ -17,6 +17,16 @@ export const cards = (kind, items) => `<div class="${kind}">${items.map(([art, t
 export const route = (kind, items) => `<ol class="route ${kind}">${items.map(([title, html, art = ""]) => `<li>${art}<h3>${title}</h3>${html}</li>`).join("")}</ol>`;
 export const faq = (items) => items.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("");
 
+// A shortened conversation, drawn like the chat it took place in. you: the owner's message; say: Claude's answer; did: closed list of steps; codex: open answer of the reviewer.
+const TURNS = {
+  you: (text) => `<div class="you"><span class="who">$YOU</span><p>${text}</p></div>`,
+  say: (html) => `<div class="say"><span class="who">Claude</span>${html}</div>`,
+  did: (title, steps) => `<details><summary>${title}</summary><ul>${steps.map((s) => `<li>${s}</li>`).join("")}</ul></details>`,
+  codex: (title, verdict, html) => `<details class="codex" open><summary><b>Codex</b> ${title}<i>${verdict}</i></summary>${html}</details>`,
+};
+export const chat = (t, turns) => `<figure class="chat"><figcaption>${t.caption}</figcaption><div class="window"><p class="bar"><span aria-hidden="true"></span>${t.title}</p><div class="talk">${
+  turns.map(([kind, ...rest]) => TURNS[kind](...rest).replace("$YOU", t.you)).join("\n")}</div><p class="box" aria-hidden="true">${t.reply}<span>↑</span></p></div></figure>`;
+
 // Which mode stops at which step: Simple, Standard, Complex, Critical.
 const STOPS = ["1111", "0001", "0011", "0001", "1111", "1111", "0111", "0111", "1111"];
 export const map = (m) => `<div class="board"><table class="map"><caption>${m.caption}</caption><thead><tr><th scope="col">${m.step}</th>${

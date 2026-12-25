@@ -1,4 +1,4 @@
-import { REPO, cards, code, faq, link, map, matrix, route, table } from "../layout.mjs";
+import { REPO, cards, chat, code, faq, link, map, matrix, route, table } from "../layout.mjs";
 import { icon, mark, severity, status, why } from "../art.mjs";
 
 const words = ["Không nêu là trọng tâm", "Một phần hoặc khi cần", "Trọng tâm"];
@@ -10,7 +10,7 @@ export default {
   ui: { skip: "Tới nội dung chính", nav: "Các phần", other: "English", otherLang: "en", start: "Cài đặt", version: "Phiên bản", releases: "Các phiên bản",
     releasesIntro: "Trang này được dựng lại theo từng bản phát hành, nên luôn mô tả phiên bản mới nhất.", releaseId: "Release id của bản",
     older: "Các bản trước đó", licence: "Giấy phép MIT", source: "Mã nguồn", issues: "Báo lỗi", downloads: "Các bản phát hành trên GitHub", changelog: "Nhật ký thay đổi đầy đủ (tiếng Anh)", copy: "Sao chép", copied: "Đã chép", failed: "Hãy chép tay" },
-  nav: [["why", "Vì sao"], ["how", "Cách hoạt động"], ["compare", "So sánh"], ["different", "Khác biệt"], ["start", "Bắt đầu"], ["faq", "Hỏi đáp"], ["releases", "Phiên bản"]],
+  nav: [["why", "Vì sao"], ["how", "Giải pháp"], ["report", "Cách hoạt động"], ["compare", "So sánh"], ["different", "Khác biệt"], ["start", "Bắt đầu"], ["faq", "Hỏi đáp"], ["releases", "Phiên bản"]],
   headline: "Claude Code làm việc. Codex kiểm tra. Bạn quyết định điều quan trọng.",
   lead: `<p>DevHarness là bộ quy tắc cho Claude Code. Bạn chỉ cần nói điều mình muốn bằng lời thường. Claude chọn quy trình vừa đủ với mức rủi ro, viết và kiểm thử, nhờ một mô hình AI thứ hai review, rồi báo lại trung thực kết quả đang ở đâu.</p>`,
   journey: { alt: "Đường đi của một công việc: bạn nêu yêu cầu, Claude viết và kiểm thử, Codex review độc lập, một script đối chiếu bằng chứng, và bạn nhận một trạng thái rõ ràng.", ask: "Bạn nêu yêu cầu", build: "Claude viết và kiểm thử", review: "review độc lập", check: "Script đối chiếu bằng chứng", status: "Bạn nhận một trạng thái rõ ràng" },
@@ -79,8 +79,27 @@ ${table(["Kết luận", "Ý nghĩa"], [
   ["<code>BLOCK</code>", "Có lỗi DANGER, hoặc bản thân hướng làm đã sai"],
   ["<code>INCONCLUSIVE</code>", "Codex không xem được thay đổi, nên trạng thái tốt nhất chỉ là <code>REVIEW_PENDING</code>"],
 ])}
-<h3>Một báo cáo trông ra sao</h3>
-<figure class="report"><figcaption>Ví dụ</figcaption><p class="ask"><b>Bạn</b>Cho admin lọc người dùng theo ngày đăng ký.</p><div><b>Claude</b><dl><dt>Thay đổi</dt><dd>Thêm ngày bắt đầu và ngày kết thúc phía trên danh sách người dùng. Kết quả tính cả ngày kết thúc.</dd><dt>Kiểm tra</dt><dd>Unit test, kiểm tra kiểu và test trình duyệt đều đạt.</dd><dt>Codex</dt><dd>Một lỗi mức LIMITED (hạn chế): thiếu người đăng ký vào ngày cuối. Đã sửa, có thêm test, và phần sửa đã được review.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness %VERSION%)</p></div></figure>
+</section>
+
+<section class="band" id="report"><h2>Cách hoạt động</h2>
+<p>Đây là cuộc trò chuyện đã tạo ra phiên bản 1.3.0 của chính DevHarness. Trước mỗi lần review, mọi test trên máy đều đạt, vậy mà lần nào Codex cũng tìm ra điều cần nói.</p>
+${chat({ caption: "Dựng lại từ phiên làm việc thật, đã rút gọn và biên tập. Bấm vào từng dòng để xem các bước.", title: "DevHarness 1.3.0", you: "Bạn", reply: "Trả lời…" }, [
+  ["you", `Làm chức năng lệnh <code>doctor</code> kiểm tra máy đã đủ điều kiện để Codex review chưa và thêm tên nhánh vào dòng <code>REVIEW_PENDING</code>`],
+  ["say", `<p>Chế độ Standard: thêm một lệnh trong cấu trúc sẵn có, không đụng dữ liệu hay quyền truy cập. Tôi cũng làm rõ thông báo lỗi khi Codex dừng giữa chừng, để dòng <code>REVIEW_PENDING</code> nêu được lý do.</p>`],
+  ["did", `Đã sửa 17 file, mọi test trên máy đều đạt`, [`Viết code và test cho lệnh <code>doctor</code> và thông báo lỗi`, `Cập nhật tài liệu và trang web hai ngôn ngữ`, `Chạy toàn bộ test song song`]],
+  ["codex", `review toàn bộ thay đổi`, `CHANGES_REQUIRED · 1 BROKEN, 5 LIMITED, 2 MINOR`, `<ul><li><strong>BROKEN</strong> Thông báo lỗi mới che cookie đầu tiên nhưng in ra cookie thứ hai.</li><li><strong>LIMITED</strong> <code>doctor</code> báo OK cả khi Node quá cũ.</li><li><strong>LIMITED</strong> <code>doctor</code> báo không có quy tắc nào khác, dù thực ra không đọc được thư mục.</li></ul>`],
+  ["say", `<p>Cả tám phát hiện đều có cơ sở trong mã, nên tôi sửa hết, kể cả hai điểm nhỏ.</p>`],
+  ["did", `Đã sửa 8 lỗi, thêm test, mọi test đều đạt`, [`Xoá mọi thứ đứng sau chữ cookie trên cùng dòng`, `Yêu cầu Node từ 18.18`, `Báo <code>CHECK</code> khi không đọc được hết các quy tắc`]],
+  ["codex", `kiểm tra phần sửa, vòng 1`, `CHANGES_REQUIRED · 1 BROKEN, 4 LIMITED, 1 MINOR`, `<ul><li><strong>BROKEN</strong> Cookie kéo dài sang dòng sau vẫn bị in ra.</li><li><strong>LIMITED</strong> <code>doctor</code> vẫn đi theo liên kết nếu cả thư mục <code>.claude</code> là một liên kết.</li></ul>`],
+  ["say", `<p>Lần này tôi sửa theo hướng đóng cả nhóm lỗi thay vì vá từng trường hợp: cắt bỏ toàn bộ phần sau từ khoá nhạy cảm trước khi chọn dòng, và kiểm tra từng thành phần của đường dẫn trước khi đọc.</p>`],
+  ["did", `Đã sửa 6 lỗi, thêm test, mọi test đều đạt`, [`Thử cookie, mật khẩu và khoá riêng nằm trên nhiều dòng`, `Thử liên kết và thư mục bị khoá`]],
+  ["codex", `kiểm tra phần sửa, vòng 2`, `CHANGES_REQUIRED · 2 LIMITED, 2 MINOR`, `<ul><li><strong>LIMITED</strong> Một file đặc biệt ở chỗ của file cài đặt làm <code>doctor</code> chờ mãi.</li></ul>`],
+  ["say", `<p>Không còn lỗi BROKEN, nên quy tắc cho phép sửa và kiểm tra thêm đúng một lần cuối. Tôi rà thêm một lượt và sửa luôn một trường hợp cùng loại mà Codex chưa nêu.</p>`],
+  ["did", `Đã sửa 4 lỗi, thêm test, mọi test đều đạt`, [`Chỉ đọc file và thư mục thông thường`, `Thử với giới hạn thời gian để chắc chắn không bị treo`]],
+  ["codex", `kiểm tra lần cuối`, `PASS_WITH_MINOR_NOTES · 2 MINOR`, `<ul><li><strong>MINOR</strong> Hai trường hợp hiếm gặp có thông báo chưa đầy đủ.</li></ul>`],
+  ["did", `Đã xác minh review và tạo commit`, [`Review khớp với code: <code>"verified": true</code>`, `Tạo một commit phát hành`, `Xác minh lại sau khi commit: <code>"verified": true</code>`]],
+  ["say", `<p><strong>Bản 1.3.0 đã sẵn sàng phát hành.</strong> Chưa có gì được push, nên trang web và GitHub vẫn hiện 1.2.0.</p><ul><li><strong>Có gì mới:</strong> lệnh <code>doctor</code>, lý do khi Codex dừng, và tên nhánh trong dòng <code>REVIEW_PENDING</code>.</li><li><strong>Test:</strong> tất cả test chạy trên máy đều đạt. Một test cần Linux và sẽ chạy sau khi push.</li><li><strong>Codex:</strong> đã review đủ 17 file. Mọi lỗi DANGER, BROKEN và LIMITED đã được xử lý.</li><li><strong>Còn lại:</strong> hai lỗi MINOR. Tôi để lại vì sửa bây giờ sẽ làm review mất hiệu lực.</li><li><strong>Việc của bạn:</strong> chạy <code>git push</code> để phát hành.</li></ul><p class="last">Standard: DONE (DevHarness 1.2.0)</p>`],
+])}
 </section>
 
 <section class="band" id="compare"><h2>So sánh với các công cụ tương tự</h2>

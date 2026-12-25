@@ -1,4 +1,4 @@
-import { REPO, cards, code, faq, link, map, matrix, route, table } from "../layout.mjs";
+import { REPO, cards, chat, code, faq, link, map, matrix, route, table } from "../layout.mjs";
 import { icon, mark, severity, status, why } from "../art.mjs";
 
 const words = ["Not a stated focus", "In part or when needed", "Central"];
@@ -10,7 +10,7 @@ export default {
   ui: { skip: "Skip to content", nav: "Sections", other: "Tiếng Việt", otherLang: "vi", start: "Install it", version: "Version", releases: "Releases",
     releasesIntro: "This page is rebuilt with every release, so it always describes the latest version.", releaseId: "Release id of version",
     older: "Earlier releases", licence: "MIT License", source: "Source code", issues: "Report a problem", downloads: "Releases on GitHub", changelog: "Full changelog", copy: "Copy", copied: "Copied", failed: "Select and copy" },
-  nav: [["why", "Why"], ["how", "How it works"], ["compare", "Compare"], ["different", "What makes it different"], ["start", "Get started"], ["faq", "Q&amp;A"], ["releases", "Releases"]],
+  nav: [["why", "Why"], ["how", "The solution"], ["report", "How it works"], ["compare", "Compare"], ["different", "What makes it different"], ["start", "Get started"], ["faq", "Q&amp;A"], ["releases", "Releases"]],
   headline: "Claude Code does the work. Codex checks it. You decide what matters.",
   lead: `<p>DevHarness is a set of rules for Claude Code. Ask for a change in plain words. Claude picks as much process as the risk calls for, builds and tests the change, has a second AI model review it, and tells you honestly where it stands.</p>`,
   journey: { alt: "The way of a task: you ask for a change, Claude builds and tests it, Codex reviews it independently, a script checks the evidence, and you get one clear status.", ask: "You ask for a change", build: "Claude builds and tests", review: "reviews it independently", check: "A script checks the evidence", status: "You get one clear status" },
@@ -79,8 +79,27 @@ ${table(["Verdict", "Meaning"], [
   ["<code>BLOCK</code>", "A DANGER finding, or the approach itself is wrong"],
   ["<code>INCONCLUSIVE</code>", "Codex could not inspect the change, so the status is <code>REVIEW_PENDING</code> at best"],
 ])}
-<h3>What a report looks like</h3>
-<figure class="report"><figcaption>Example</figcaption><p class="ask"><b>You</b>Let admins filter users by sign-up date.</p><div><b>Claude</b><dl><dt>Changed</dt><dd>A start and an end date above the user list. The end date is included in the results.</dd><dt>Checks</dt><dd>Unit tests, type check and browser tests passed.</dd><dt>Codex</dt><dd>One LIMITED finding: users who signed up on the last day were missing. Fixed, with a test, and the repair was reviewed.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness %VERSION%)</p></div></figure>
+</section>
+
+<section class="band" id="report"><h2>How it works</h2>
+<p>This is the conversation that produced version 1.3.0 of DevHarness itself. All tests on the computer passed before every review, and each time Codex still had something to say.</p>
+${chat({ caption: "Rebuilt from the real session, shortened and edited. Select a line to see its steps.", title: "DevHarness 1.3.0", you: "You", reply: "Reply…" }, [
+  ["you", `Build a <code>doctor</code> command that checks whether the computer has everything a Codex review needs, and add the branch name to the <code>REVIEW_PENDING</code> line`],
+  ["say", `<p>Standard mode: this adds a command within the existing structure and touches no data or access rights. I am also making the error message clearer for when Codex stops halfway, so that the <code>REVIEW_PENDING</code> line can give the reason.</p>`],
+  ["did", `Changed 17 files, all tests on this computer passed`, [`Wrote code and tests for <code>doctor</code> and the error messages`, `Updated the documents and the website in two languages`, `Ran the complete test suite in parallel`]],
+  ["codex", `reviews the whole change`, `CHANGES_REQUIRED · 1 BROKEN, 5 LIMITED, 2 MINOR`, `<ul><li><strong>BROKEN</strong> The new error message hides the first cookie but prints the second.</li><li><strong>LIMITED</strong> <code>doctor</code> says OK even if Node is too old.</li><li><strong>LIMITED</strong> <code>doctor</code> says there are no other rules, although it could not read the folder.</li></ul>`],
+  ["say", `<p>All eight findings hold up in the code, so I am fixing every one, including the two small ones.</p>`],
+  ["did", `Fixed 8 findings, added tests, all tests passed`, [`Remove everything after the word cookie on the same line`, `Require Node 18.18 or later`, `Say <code>CHECK</code> if not all rules could be read`]],
+  ["codex", `checks the repair, round 1`, `CHANGES_REQUIRED · 1 BROKEN, 4 LIMITED, 1 MINOR`, `<ul><li><strong>BROKEN</strong> A cookie that goes on in the next line is still printed.</li><li><strong>LIMITED</strong> <code>doctor</code> still follows a link if the whole <code>.claude</code> folder is one.</li></ul>`],
+  ["say", `<p>This time I am closing the whole group of errors instead of patching single cases: everything after a sensitive word is cut before a line is chosen, and every part of a path is checked before it is read.</p>`],
+  ["did", `Fixed 6 findings, added tests, all tests passed`, [`Tried cookies, passwords and private keys that span several lines`, `Tried links and locked folders`]],
+  ["codex", `checks the repair, round 2`, `CHANGES_REQUIRED · 2 LIMITED, 2 MINOR`, `<ul><li><strong>LIMITED</strong> A special file in place of the settings file makes <code>doctor</code> wait for ever.</li></ul>`],
+  ["say", `<p>No BROKEN finding is left, so the rules allow one more repair and one last check. I went over it again and also fixed a similar case that Codex had not named.</p>`],
+  ["did", `Fixed 4 findings, added tests, all tests passed`, [`Read only ordinary files and folders`, `Tested with a time limit to be sure that nothing hangs`]],
+  ["codex", `last check`, `PASS_WITH_MINOR_NOTES · 2 MINOR`, `<ul><li><strong>MINOR</strong> Two rare cases in which a message is incomplete.</li></ul>`],
+  ["did", `Verified the review and made the commit`, [`The review matches the code: <code>"verified": true</code>`, `Made one release commit`, `Verified again after the commit: <code>"verified": true</code>`]],
+  ["say", `<p><strong>Version 1.3.0 is ready for release.</strong> Nothing has been pushed yet, so the website and GitHub still show 1.2.0.</p><ul><li><strong>New:</strong> the <code>doctor</code> command, the reason when Codex stops, and the branch name in the <code>REVIEW_PENDING</code> line.</li><li><strong>Tests:</strong> every test that ran on this computer passed. One needs Linux and runs after the push.</li><li><strong>Codex:</strong> reviewed all 17 files. Every DANGER, BROKEN and LIMITED finding has been dealt with.</li><li><strong>Left open:</strong> two MINOR findings. I left them because a fix now would cancel the review.</li><li><strong>Your part:</strong> run <code>git push</code> to release it.</li></ul><p class="last">Standard: DONE (DevHarness 1.2.0)</p>`],
+])}
 </section>
 
 <section class="band" id="compare"><h2>How it compares with similar tools</h2>
