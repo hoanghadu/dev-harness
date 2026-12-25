@@ -52,7 +52,7 @@ export function layout(page, { version, releases, releaseId }) {
 <body>
 <a class="skip" href="#main">${t.skip}</a>
 <header class="band">
-<a class="name" href="#main">${logo}DevHarness Policy</a>
+<a class="name" href="#main">${logo}DevHarness</a>
 <nav aria-label="${t.nav}">${page.nav.map(([id, text]) => `<a href="#${id}">${text}</a>`).join("")}</nav>
 <p class="tools"><a href="${other}" lang="${t.otherLang}" hreflang="${t.otherLang}">${t.other}</a><a href="${REPO}">GitHub</a></p>
 </header>
@@ -69,7 +69,7 @@ ${page.body}
 ${list(releases.slice(0, 3))}<details><summary>${t.older}</summary>${list(releases.slice(3))}</details>
 <p class="more">${link(`${REPO}/releases`, t.downloads)} · ${link(`${REPO}/blob/main/CHANGELOG.md`, t.changelog)}</p></section>
 </main>
-<footer class="band"><p class="name">${logo}DevHarness Policy ${version}</p><p>© 2026 Henry Hoang · ${link(`${REPO}/blob/main/LICENSE`, t.licence)} · ${link(REPO, t.source)} · ${link(`${REPO}/issues`, t.issues)}</p></footer>
+<footer class="band"><p class="name">${logo}DevHarness ${version}</p><p>© 2026 Henry Hoang · ${link(`${REPO}/blob/main/LICENSE`, t.licence)} · ${link(REPO, t.source)} · ${link(`${REPO}/issues`, t.issues)}</p></footer>
 <script>
 {
   const say = ${JSON.stringify({ copy: t.copy, copied: t.copied, failed: t.failed })};

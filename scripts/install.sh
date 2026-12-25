@@ -1,11 +1,11 @@
 #!/bin/sh
-# DevHarness Policy installer. Usage:
+# DevHarness installer. Usage:
 #   install.sh install | update | verify [release-id] | disable | remove | restore BACKUP | backups
 #
 # Only update uses the network: it downloads the newest published release and runs its install.
-# It manages only the files in $FILES below $HOME/dev-harness-policy, and the active rule
-# $HOME/.claude/rules/dev-harness-policy.md. Every change first saves a verified backup in
-# $HOME/dev-harness-policy-backups (private to you). It never follows links and never deletes
+# It manages only the files in $FILES below $HOME/.dev-harness, and the active rule
+# $HOME/.claude/rules/dev-harness.md. Every change first saves a verified backup in
+# $HOME/.dev-harness-backups (private to you). It never follows links and never deletes
 # a file it does not manage.
 # Exit codes: 0 success, 1 failed or incomplete, 2 wrong usage, 3 conflict (nothing changed).
 set -eu
@@ -13,9 +13,9 @@ LC_ALL=C; export LC_ALL
 
 # The package inventory. The manifest is checked against this list, not the other way round.
 FILES="ARCHITECTURE.md CHANGELOG.md LIMITATIONS.md README.md VERSION docs/installation.md docs/rollback.md docs/sandbox-compatibility.md docs/troubleshooting.md rules/development.md rules/planning.md rules/review.md scripts/codex-evidence.mjs scripts/codex-evidence.sh scripts/install.sh templates/project-guardrails.md tests/acceptance-cases.md tests/run.mjs"
-PKG=dev-harness-policy
-RULE=.claude/rules/dev-harness-policy.md
-STORE=dev-harness-policy-backups
+PKG=.dev-harness
+RULE=.claude/rules/dev-harness.md
+STORE=.dev-harness-backups
 repo=hoanghadu/dev-harness
 
 say() { printf '%s\n' "$*"; }

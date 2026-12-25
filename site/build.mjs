@@ -30,7 +30,7 @@ const packaged = /^FILES="([^"]+)"$/m.exec(read("scripts/install.sh"))[1].split(
 const inOrder = (names) => JSON.stringify([...names].sort());
 need(inOrder(listed) === inOrder(packaged), "SHA256SUMS does not list exactly the files in FILES in scripts/install.sh");
 // The declarations themselves: another mention of the version elsewhere in the file does not count.
-for (const [file, declared] of Object.entries({ "README.md": /^# DevHarness Policy (\S+)\n/, "rules/development.md": /^<!-- DEVHARNESS-POLICY v(\S+): /, "docs/rollback.md": /^Run `restore` from the (\S+) release folder\./m }))
+for (const [file, declared] of Object.entries({ "README.md": /^# DevHarness (\S+)\n/, "rules/development.md": /^<!-- DEVHARNESS v(\S+): /, "docs/rollback.md": /^Run `restore` from the (\S+) release folder\./m }))
   need(declared.exec(read(file).toString())?.[1] === version, `${file} does not name version ${version}`);
 need(read("rules/development.md").toString().split("\n")[1] === `# Development policy (DevHarness ${version})`, `the heading of rules/development.md does not name version ${version}`);
 need(releases[0]?.version === version, `site/releases.json starts with ${releases[0]?.version}, but VERSION is ${version}`);

@@ -1,6 +1,6 @@
 // codex-evidence.sh state   [--repo DIR]                        fingerprint of the code (64 hex digits)
 // codex-evidence.sh request PURPOSE [SCOPE] [ROUND] [--notes] [--repo DIR]   new request ID, the files to review and the check command
-// codex-evidence.sh check   PURPOSE ID [SCOPE] [--at COMMIT [--staged VERSION]...] [--repo DIR] [--job JOB] [--outside FILE]... [--defer-p2 REASON]
+// codex-evidence.sh check   PURPOSE ID [SCOPE] [--at COMMIT [--staged VERSION]...] [--repo DIR] [--job JOB] [--outside FILE]... [--known-issue REASON]
 // PURPOSE is plan, code, repair or consult. SCOPE is only for code and repair, and must be the same in both commands:
 //   --base COMMIT           compare with the point where this branch left COMMIT (default: HEAD)
 //   --skip "FILE=KIND: why" leave a changed file out. KIND: generated, vendored, unrelated, immaterial. FILE is a name as the
@@ -10,10 +10,10 @@
 // --notes reads the author's part of the request from standard input and writes the complete request to a private file in the
 // temporary folder. check removes that file once the job is finished, and leaves the counts it found for the next request --after.
 // --at names the commit that was checked out at the request. If the reviewed content has been committed since, it still counts.
-// --staged names a staged version that was neither the committed one nor the one on disk. request prints both.
+// --staged names a staged version that check could not work out again. request prints both.
 // Run check in the folder the review was sent from and use --repo when the reviewed code is elsewhere.
-// --outside says that a file this script does not read is no part of the task. --defer-p2 says why open P2
-// findings are left. Exit code 0 means the evidence holds, 1 that it does not.
+// --outside says that a file this script does not read is no part of the task. --known-issue says why open
+// LIMITED findings are left (--defer-p2 before 1.2.0, still accepted). Exit code 0 means the evidence holds, 1 that it does not.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -82,8 +82,18 @@ function refuseConflicts(unmerged) {
 // at: take the fingerprint as if this commit were checked out, with the index and the files of now. Staged content counts only where it
 // differs from both the commit and the disk, so the reviewed content has the same fingerprint before and after it is committed.
 // A staged version that was neither the committed one nor the one on disk, as an option of the check command: "PATH=MODE OBJECT" or
-// "PATH=deleted". Unusual bytes in the path are written as %XX.
+// "PATH=deleted". A file that the branch added and that is gone from index and disk is named too, because it could also be gone from the
+// disk only. Unusual bytes in the path are written as %XX.
 const stagedOption = (p, inIndex) => `${p.replace(/[^\w./@+-]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`)}=${inIndex || "deleted"}`;
+function removedAgain(snap, base) { // the files that the branch added and that are gone from index and disk
+  const gone = [...snap.committed.keys()].filter((p) => { const v = snap.files.get(p); return v && !v.unread && !v.inIndex && !v.onDisk; });
+  if (!gone.length || base === snap.base) return [];
+  const inBase = treeOf(snap.worktree, base); return gone.filter((p) => !inBase.has(p));
+}
+function stagedOptions(snap, base) {
+  const again = removedAgain(snap, base);
+  return [...snap.files].filter(([p, v]) => !v.unread && v.inIndex !== (snap.committed.get(p) ?? "") && (v.inIndex !== v.onDisk || again.includes(p))).flatMap(([p, v]) => ["--staged", stagedOption(p, v.inIndex)]);
+}
 function stagedThen(options) {
   return new Map(options.map((o) => {
     const m = /^([^=]+)=(deleted|\d{6} [0-9a-f]{40,64})$/.exec(o) ?? fail(`--staged needs what request printed, not ${o}`);
@@ -199,6 +209,7 @@ function current(worktree, p, real, algorithm) {
 const KINDS = "generated|vendored|unrelated|immaterial";
 
 // The comparison given to the reviewer shows contents only, so the list names every mode that is new, gone or not the usual one.
+// This text is no part of the scope digest, so that requests of earlier versions can still be checked.
 function modes(old, now) {
   const [a, b] = [old, now].map((v) => v.split(" ")[0]);
   if (a && b) return a === b ? "" : `, mode changed from ${a} to ${b}`;
@@ -216,15 +227,16 @@ function changesSince(snap, base, byIndex) {
     if (onDisk === old && inIndex === old && inHead === old) continue;
     // A staged or committed version that is not the one on disk is reviewed on its own, under the name Git has for it.
     const staged = !unread && inIndex !== old && inIndex !== onDisk && (byIndex || inIndex !== inHead), committed = !unread && inHead !== old && inHead !== onDisk && !(byIndex && inHead === inIndex);
+    const dropped = unread || !inHead ? "" : !inIndex ? ", removed from the index" : !onDisk ? ", deleted on disk since" : ""; // the last commit has it, the next one will not
     // The key holds a NUL, which no path can, so an entry for a version never replaces one for a file.
-    const version = (which, prefix, object, entry) => changed.set(`${which}\0${p}`, { file: prefix + label(p), path: p, modes: modes(old, entry), what: `${which} version, read it with: git show ${word(object + p)}` });
+    const version = (which, prefix, object, entry) => changed.set(`${which}\0${p}`, { file: prefix + label(p), path: p, modes: modes(old, entry) + (which === "committed" && !onDisk ? dropped : ""), what: `${which} version, read it with: git show ${word(object + p)}` });
     // After "git mv" and an edit, the staged version is just the old content under the new name.
     const moved = (content) => !old && [...before].some(([q, v]) => v === content && !snap.files.get(q)?.[byIndex ? "inIndex" : "onDisk"]);
     if (staged && inIndex && !moved(inIndex)) version("staged", ":", ":0:", inIndex);
     if (committed && inHead && (byIndex || !moved(inHead))) version("committed", "HEAD:", "HEAD:", inHead);
     const gone = staged && !inIndex ? ", removed from the index" : committed && !inHead ? ", deleted in the last commit" : "";
     if (onDisk === old && !gone && !unread) continue;
-    changed.set(p, { file: label(p), path: p, what: (onDisk === old ? "unchanged on disk" : !onDisk ? "deleted" : !old ? "added" : "modified") + gone, modes: modes(old, onDisk) || (gone ? modes(old, "") : ""), gone: gone !== "", unread, old, onDisk });
+    changed.set(p, { file: label(p), path: p, what: (onDisk === old ? "unchanged on disk" : !onDisk ? "deleted" : !old ? "added" : "modified") + gone, modes: (modes(old, onDisk) || (gone ? modes(old, "") : "")) + (onDisk && !gone ? dropped : ""), gone: gone !== "", unread, old, onDisk });
   }
   return changed;
 }
@@ -262,7 +274,10 @@ function scopeOf(purpose, snap, { base, skip }, byIndex = false) {
   const required = [...files.values()].filter((c) => !c.unread);
   if (!required.length) fail(changed.size ? "no changed file is left to review" : `nothing differs from ${from}. If the change is committed, name the commit before it with --base`);
   const scope = { base: from, files: required.map(({ file, what }) => ({ file, what })), skipped };
-  return { ...scope, changed, digest: sha256(JSON.stringify([purpose, snap.state, scope])).slice(0, 16) };
+  // The fingerprint does not show whether such a file was removed from Git or only deleted on disk, so the digest does. Requests made before
+  // 1.2.0 did not say it, and are looked at as if it was only deleted.
+  const again = byIndex ? [] : removedAgain(snap, from);
+  return { ...scope, changed, again, digest: sha256(JSON.stringify([purpose, snap.state, scope, ...(again.length ? [again] : [])])).slice(0, 16) };
 }
 
 // The paths that do not hold what was reviewed: in the present commit, if there is a new one, or in the present index. A path can have up
@@ -277,24 +292,31 @@ function notAsReviewed(snap, scope, later) {
   return [...new Set([...snap.inHead.keys(), ...snap.committed.keys(), ...snap.files.keys()])].filter((p) => {
     const now = snap.inHead.get(p) ?? "", before = snap.committed.get(p) ?? "", { inIndex, indexNow, onDisk } = snap.files.get(p) ?? { inIndex: "", indexNow: "", onDisk: "" };
     const { disk, staged, committed, gone, kept } = listed.get(p) ?? {};
-    // Listed because Git no longer has the file, although it is still on disk: either the index was told to forget it, and then the
-    // deletion is what was reviewed, or the last commit deleted it. A file on disk that is as in the base (kept) holds nothing new.
-    const forgotten = gone && before !== "", deleted = gone && !before && kept, onDiskCounts = disk === "in" && !deleted;
+    const forgotten = before !== "" && inIndex === "" && onDisk !== ""; // the index was told to forget the file, which is still on disk
+    // The last commit had deleted the file, and it is on disk as in the base (kept), so there is nothing new in it.
+    const deleted = gone && !before && kept, onDiskCounts = disk === "in" && !deleted;
     // Which versions a new commit may hold.
     let fits;
-    if (onDiskCounts) fits = forgotten ? ["", ...(kept ? [] : [onDisk])] : [onDisk];
-    else {
-      fits = [staged === "in" ? inIndex : before]; // the reviewed version that a commit takes in, or the one that was there already
+    // The deletion is what was reviewed. The file may come back only with a content that is neither that of the base nor the one it had.
+    if (onDiskCounts) fits = forgotten ? ["", ...(kept || onDisk === before ? [] : [onDisk])] : [onDisk];
+    // The file on disk is as in the base, whatever the last commit did. The next one may keep that or undo it. But if the branch had added
+    // the file and it was removed from the index too, then the removal is what was reviewed.
+    else if (!disk && staged !== "in" && committed !== "out") fits = onDisk || committed === "along" || inIndex ? [before, onDisk] : [onDisk];
+    else fits = [staged === "in" ? inIndex : before]; // the reviewed version that a commit takes in, or the one that was there already
+    if (!onDiskCounts) {
       if (staged === "along") fits.push(inIndex);
       if (disk === "along") fits.push(onDisk, ...(forgotten ? [""] : []));
-      if (!disk && !staged && committed === "in") fits.push(onDisk); // undone on disk, so it is the same as in the base
+      if (deleted && disk === "in" && staged !== "in") fits.push(onDisk); // restored as it was in the base, so the deletion may be undone
     }
     if (later && !fits.includes(now)) return true;
-    // The index: as the new commit left it if the file on disk was reviewed, or else as it was at the review. A plain "git add" makes no
-    // difference there.
-    if (later && onDiskCounts && !forgotten) return indexNow !== now;
-    if (inIndex === before || inIndex === onDisk) return ![before, onDisk].includes(indexNow);
-    return ![inIndex, ...(onDiskCounts ? (forgotten ? fits : [before, onDisk]) : disk === "along" ? [onDisk] : [])].includes(indexNow);
+    // Which versions the index may hold. A plain "git add" makes no difference, unless it hides that a reviewed version was undone, and
+    // neither does what was staged at the review and is still there. After a commit, the version from before it would be a step back.
+    const plain = inIndex === before || inIndex === onDisk, mayAdd = onDiskCounts ? forgotten && fits.includes(onDisk) : staged !== "in";
+    if (later) return ![now, ...(onDiskCounts && !forgotten ? [] : [...(plain ? [] : [inIndex]), ...(mayAdd || ["along", "out"].includes(disk) ? [onDisk] : [])])].includes(indexNow);
+    // The reviewed removal of a file that the branch had added. On disk it looks like a plain deletion, so only the index shows it.
+    // If the branch had only moved the file there, the removal is reviewed under the old name.
+    if (!["along", "out"].includes(committed) && scope.again?.includes(p)) return indexNow !== "";
+    return !(plain ? [before, onDisk] : [inIndex, ...fits, ...(onDiskCounts && !forgotten ? [before, onDisk] : mayAdd ? [onDisk] : [])]).includes(indexNow);
   }).map(label);
 }
 
@@ -392,6 +414,9 @@ function readAnswer(text, worktree, wanted = new Set()) {
 }
 
 // This script cannot see the project's checks, so it says so where the status is chosen.
+// The reviewer writes P0 to P3, and so do the saved results. Everything that check prints uses the names that the owner sees.
+const NAMES = { P0: "DANGER", P1: "BROKEN", P2: "LIMITED", P3: "MINOR" };
+const named = (findings) => findings && Object.fromEntries(Object.entries(NAMES).map(([k, name]) => [name, findings[k]]));
 const CHECKS = "every check the project requires for this change ran on this code and passed. If one did not run, for whatever reason, the status is BLOCKED";
 
 // The best status this review allows while its findings stand, and what holds it back.
@@ -402,14 +427,14 @@ function unreliable(a) {
   if (a.miscounted) return "the findings in the text and the counts in the last line differ";
   return a.contradiction ? "the verdict does not fit the findings" : null;
 }
-function statusFor(verified, a, deferred) {
+function statusFor(verified, a, knownIssue) {
   if (!verified) return ["REVIEW_PENDING", "the evidence does not hold, see reasons"];
   const { P0, P1, P2 } = a.findings;
-  if (P0 + P1 > 0) return ["BLOCKED", "a P0 or P1 is open"];
+  if (P0 + P1 > 0) return ["BLOCKED", "a DANGER or BROKEN finding is open"];
   if (a.verdict === "BLOCK") return ["BLOCKED", "the verdict is BLOCK, which can mean that the approach is wrong"];
   const why = unreliable(a);
   if (why) return ["REVIEW_PENDING", why];
-  if (P2) return deferred ? ["DONE_WITH_OPEN_P2", null] : ["REVIEW_PENDING", "a P2 is open: fix it, disprove it, or say with --defer-p2 why it is left"];
+  if (P2) return knownIssue ? ["DONE_WITH_KNOWN_ISSUE", null] : ["REVIEW_PENDING", "a LIMITED finding is open: fix it, disprove it, or say with --known-issue why it is left"];
   return ["DONE", null];
 }
 
@@ -473,7 +498,7 @@ function fromPlugin(jobs, id, wantedJob, asked) {
 const markOf = (id) => sha256(id).slice(0, 8);
 // The first review is round 0. A repair request made by a version before 1.1.0 has no number: the second is the careful reading.
 const roundOf = (asked) => (asked.groups.purpose === "code" ? 0 : +(asked.groups.round ?? 2));
-// Two rounds, and one last if the worst finding left is a P2.
+// Two rounds, and one last if the worst finding left is LIMITED (P2).
 const repairsLeft = (round, { P0, P1, P2 }, verdict) => (round < 2 ? 2 - round : round === 2 && P2 && !P0 && !P1 && verdict !== "BLOCK" ? 1 : 0);
 
 // Can this review be followed by a repair? One that failed or cannot be read did not happen, so it is no round either. Whether it
@@ -515,17 +540,18 @@ function release() { // which package this script belongs to, so that a result n
 
 const CONVERTED = "Where Git converts files, as with line endings or LFS, a review cannot be carried over a commit";
 
-// Requests made before 1.1.0 name some versions in another way. Whichever naming fits the request is the one it used.
-function scopeAsked(purpose, snap, options, digest) {
+// Requests made before 1.1.0 name some versions in another way. Whichever naming fits the request is the one it used. They had no --at, so
+// a command that has it and names a removed file belongs to a later one.
+function scopeAsked(purpose, snap, options, digest, at) {
   const attempt = (byIndex) => { try { return scopeOf(purpose, snap, options, byIndex); } catch (e) { if (!(e instanceof Problem)) throw e; return e; } };
-  const now = attempt(false), earlier = digest && now.digest !== digest ? attempt(true) : null;
+  const now = attempt(false), earlier = digest && now.digest !== digest && !(at && now.again?.length) ? attempt(true) : null;
   if (earlier?.digest === digest && digest) return earlier;
   if (now instanceof Problem) throw now;
   return now;
 }
 
-function check({ purpose, id, repo, job, outside, deferP2, at, staged, ...options }) {
-  if (deferP2 && deferP2.length < 10) fail("--defer-p2 needs a reason, not a word");
+function check({ purpose, id, repo, job, outside, knownIssue, at, staged, ...options }) {
+  if (knownIssue && knownIssue.length < 10) fail("--known-issue needs a reason, not a word");
   if (at && !["code", "repair"].includes(purpose)) fail(`--at does not apply to a ${purpose} review`);
   if (staged.length && !at) fail("--staged needs --at");
   const snap = snapshot(repo, false, at, staged), later = snap.head !== snap.base, asked = ID.exec(id ?? ""), reasons = [], jobs = pluginJobs();
@@ -535,14 +561,14 @@ function check({ purpose, id, repo, job, outside, deferP2, at, staged, ...option
   else if (asked.groups.purpose !== purpose) reasons.push(`the request was for ${asked.groups.purpose}, not ${purpose}`);
   else if (asked.groups.worktree !== worktreeTag(snap)) reasons.push("the request was made for another worktree");
   let scope = null, answer = { findings: null, verdict: null, files: [], unclear: [] };
-  try { scope = scopeAsked(purpose, snap, options, asked?.groups.scope); } catch (e) { if (!(e instanceof Problem)) throw e; reasons.push(e.message); }
+  try { scope = scopeAsked(purpose, snap, options, asked?.groups.scope, at); } catch (e) { if (!(e instanceof Problem)) throw e; reasons.push(e.message); }
   const required = (scope?.files ?? []).map((f) => f.file);
   if (source.answer !== undefined) {
     answer = { ...answer, ...readAnswer(source.answer, snap.worktree, new Set(required)) };
     reasons.push(...answer.reasons);
     if (answer.id && answer.id !== id) reasons.push("the answer belongs to another request");
     if (answer.state && answer.state !== snap.state) reasons.push(`the code is not the code that was reviewed${later ? `. ${CONVERTED}` : ""}`);
-    else if (scope && asked && asked.groups.purpose === purpose && asked.groups.scope !== scope.digest) reasons.push("the review scope is not the one that was requested: repeat --base and --skip exactly");
+    else if (scope && asked && asked.groups.purpose === purpose && asked.groups.scope !== scope.digest) reasons.push("the review scope is not the one that was requested: repeat --base, --skip and --staged exactly");
   }
   const strange = at && scope && answer.state === snap.state ? notAsReviewed(snap, scope, later) : [], where = later ? "the commit made since, or the index," : "the index";
   if (strange.length) reasons.push(`${where} does not hold exactly what was reviewed: ${strange.join(", ")}. ${later ? "Commit" : "Stage"} the reviewed content and nothing else, or ask for a new review. ${CONVERTED}`);
@@ -551,33 +577,37 @@ function check({ purpose, id, repo, job, outside, deferP2, at, staged, ...option
 
   const verified = reasons.length === 0, changedUnread = [...(scope?.changed.values() ?? [])].filter((c) => c.unread).map((c) => c.file);
   const unknown = outside.filter((f) => !snap.notCovered.some((n) => n.file === f));
-  if (unknown.length) fail(`--outside is only for files listed as not covered, not for ${unknown.join(", ")}`);
+  let misuse = unknown.length ? `--outside is only for files listed as not covered, not for ${unknown.join(", ")}` : null;
   const touched = outside.filter((f) => changedUnread.includes(f));
-  if (touched.length) fail(`Git shows a change in ${touched.join(", ")}. If it is not part of the task, make a new request with --skip "FILE=unrelated: why"`);
+  if (touched.length) misuse ??= `Git shows a change in ${touched.join(", ")}. If it is not part of the task, make a new request with --skip "FILE=unrelated: why"`;
   const ruledOut = [...outside, ...(scope?.skipped ?? []).map((s) => s.file)];
   // A file nobody read may be part of the change, so a code review is complete only once each one is ruled out. A plan or a question has no such change.
   const open = scope?.base ? [...new Set([...snap.notCovered.map((n) => n.file), ...changedUnread])].filter((f) => !ruledOut.includes(f)) : [];
-  let [status, why] = statusFor(verified, answer, deferP2);
+  let [status, why] = statusFor(verified, answer, knownIssue);
   if (open.length && status.startsWith("DONE")) [status, why] = ["REVIEW_PENDING", "nobody read the files in undecided"];
   const round = asked && ["code", "repair"].includes(purpose) ? roundOf(asked) : null, left = verified && round !== null && !unreliable(answer) ? repairsLeft(round, answer.findings, answer.verdict) : null;
   if (left === 0 && why) why += `. The repair limit is reached (round ${round}), so only the owner can allow another`;
-  const own = id ? jobs.filter((j) => carries(j, id)) : []; // the request file goes once no job can read it any more, whatever --job names
-  if (own.length && own.every((j) => ["completed", "failed", "cancelled"].includes(j.status))) forget(id, snap.worktree);
-  // The scope holds the state of the code, so this says nothing after a repair or with other options, when the list is another one.
-  if (scope && asked && round !== null && scope.digest === asked.groups.scope && answer.id === id) {
+  // The scope holds the state of the code. If it is that of the request, this check decides, also against an earlier one. After a repair or
+  // with other options it is not, and then an earlier result stands. But if this was the first check, the review has never been confirmed.
+  if (asked && round !== null && answer.id === id && scope?.digest !== asked.groups.scope) {
+    remember(id, source, snap.worktree, { problem: "its first check found other code or other options than those of the request. Restore the reviewed code and run the printed check command again", findings: answer.findings, verdict: answer.verdict }, true);
+  } else if (asked && round !== null && answer.id === id) {
     const uncovered = missing.length || answer.state !== snap.state ? "its check found that it does not cover the requested files and code" : null;
     const problem = answer.reasons[0] ?? uncovered ?? (strange.length ? `its check found that ${where} does not hold exactly what was reviewed. Correct that and run check again` : unreliable(answer));
     remember(id, source, snap.worktree, { problem, findings: answer.findings, verdict: answer.verdict });
   }
+  const own = id ? jobs.filter((j) => carries(j, id)) : []; // the request file goes once no job can read it any more, whatever --job names
+  if (own.length && own.every((j) => ["completed", "failed", "cancelled"].includes(j.status))) forget(id, snap.worktree);
+  if (misuse) fail(misuse); // only now, because the review was looked at all the same
   return {
     verified, reasons, request: id, purpose, round, repairs_left: left, provider: "codex", route: "plugin", release: release(),
     repository: snap.repository, worktree: snap.worktree, state: at ? snapshot(repo).state : snap.state, reviewed_state: answer.state ?? null, commit: snap.head, reviewed_commit: snap.base,
     job: source.job ?? null, thread: source.thread ?? null, session: source.session ?? null, read_only: source.read_only ?? null,
     started: source.started ?? null, completed: source.completed ?? null,
-    verdict: answer.verdict, findings: answer.findings, contradiction: answer.contradiction ?? null, unclear: answer.unclear,
+    verdict: answer.verdict, findings: named(answer.findings), contradiction: answer.contradiction ?? null, unclear: answer.unclear,
     compared_with: scope?.base ?? null, files_to_review: scope?.files ?? [], files_missing: missing, files_read: answer.files,
     skipped: scope?.skipped ?? [],
-    not_covered: listed(snap.notCovered), declared_outside: outside, undecided: open, deferred_p2: deferP2 ?? null,
+    not_covered: listed(snap.notCovered), declared_outside: outside, undecided: open, known_issue: knownIssue ?? null,
     best_status: status, held_back_by: why, only_if: scope?.base && status.startsWith("DONE") ? CHECKS : null,
   };
 }
@@ -610,12 +640,20 @@ function store(id, worktree, text) {
 // What check found in one answer: whether it can be followed by a repair, its counts and its verdict. The name holds the job and the
 // answer, so that two answers to one request are kept apart.
 const foundIn = (id, { job, answer }) => path.join(path.dirname(fileFor(id)), `${sha256(`${job} ${answer}`).slice(0, 16)}.json`);
-function remember(id, source, worktree, found) {
+function remember(id, source, worktree, found, onlyIfNone = false) { // in one step, so that nobody reads half of it and the two kinds cannot mix
+  let part = null;
   try {
     const file = foundIn(id, source), folder = path.dirname(file);
     if (within(folder, worktree)) throw new Error("the temporary folder is inside the reviewed one");
-    fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); fs.rmSync(file, { force: true }); fs.writeFileSync(file, JSON.stringify(found), { flag: "wx", mode: 0o600 });
+    const next = `${file}.${randomBytes(4).toString("hex")}`;
+    for (let tries = 3; !part; tries--) { // another check can remove the folder while it is still empty
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+      try { fs.writeFileSync(next, JSON.stringify(found), { flag: "wx", mode: 0o600 }); part = next; } catch (e) { if (e.code !== "ENOENT" || tries <= 1) throw e; }
+    }
+    if (!onlyIfNone) fs.renameSync(part, file);
+    else try { fs.linkSync(part, file); } catch (e) { if (e.code !== "EEXIST") throw e; }
   } catch (e) { console.error(`warning: a later request --after cannot see what this check found: ${e.message}`); }
+  if (part) fs.rmSync(part, { force: true });
 }
 function recall(id, source) { try { return JSON.parse(fs.readFileSync(foundIn(id, source), "utf8")); } catch { return null; } }
 function forget(id, worktree) { // only this file and its folder, only if both are what store() made, and never in the reviewed folder
@@ -632,7 +670,7 @@ function request(purpose, repo, { notes, ...options }) {
   const s = snapshot(repo, ["code", "repair"].includes(purpose)), scope = scopeOf(purpose, s, options);
   const { round, tag } = purpose === "repair" ? nextRound(s, options) : { round: null, tag: "" };
   const id = `dhp-${purpose}${tag}-${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}-${randomBytes(4).toString("hex")}-${worktreeTag(s)}-${scope.digest}`;
-  const unborn = scope.base?.startsWith("unborn"), at = scope.base && !s.base.startsWith("unborn") ? ["--at", s.base, ...[...s.files].filter(([p, v]) => !v.unread && v.inIndex !== (s.committed.get(p) ?? "") && v.inIndex !== v.onDisk).flatMap(([p, v]) => ["--staged", stagedOption(p, v.inIndex)])] : [];
+  const unborn = scope.base?.startsWith("unborn"), at = scope.base && !s.base.startsWith("unborn") ? ["--at", s.base, ...stagedOptions(s, scope.base)] : [];
   const again = [...(options.base ? ["--base", scope.base] : []), ...options.skip.flatMap((x) => ["--skip", x]), ...at, ...(options.repoGiven ? ["--repo", s.worktree] : [])];
   const lines = (title, list) => (list.length ? `\n${title}\n${list.map((x) => `- ${x}`).join("\n")}` : "");
   // In a complete request an unusual name is followed by the word that stands for it in a shell.
@@ -682,12 +720,13 @@ function main(argv) {
   for (let i = 0; i < rest.length; i++) {
     const name = rest[i].slice(2), value = () => (rest[++i]?.trim() ? rest[i] : fail(`--${name} needs a value`));
     if (["--skip", "--outside", "--staged"].includes(rest[i])) options[name].push(value()); // exact, because a file name can begin with a space
-    else if (["--repo", "--job", "--base", "--defer-p2", "--at", "--after", "--owner-allows"].includes(rest[i])) options[name] = value().trim();
+    else if (["--repo", "--job", "--base", "--known-issue", "--defer-p2", "--at", "--after", "--owner-allows"].includes(rest[i])) options[name] = value().trim();
     else if (rest[i] === "--notes") options.notes = true;
     else words.push(rest[i]);
   }
   const repo = options.repo ?? process.cwd(), { skip, base, outside, staged, at, after, job, notes } = options, ownerAllows = options["owner-allows"];
-  const scoped = base || skip.length, checking = at || staged.length || outside.length || options["defer-p2"], asking = notes || after || ownerAllows;
+  if (options["known-issue"] && options["defer-p2"]) fail("--defer-p2 is the old name of --known-issue. Use only one");
+  const knownIssue = options["known-issue"] ?? options["defer-p2"], scoped = base || skip.length, checking = at || staged.length || outside.length || knownIssue, asking = notes || after || ownerAllows;
   if (command === "state" && !words.length && !scoped && !checking && !asking && !job) {
     const s = snapshot(repo);
     for (const n of listed(s.notCovered)) console.error(`Not covered: ${n}`);
@@ -695,11 +734,11 @@ function main(argv) {
   } else if (command === "request" && PURPOSES.includes(words[0]) && words.length === 1 && !checking && (words[0] === "repair" ? !job || after : !after && !ownerAllows && !job)) {
     request(words[0], repo, { base, skip, after, job, ownerAllows, notes, repoGiven: options.repo !== undefined });
   } else if (command === "check" && PURPOSES.includes(words[0]) && words.length === 2 && !asking) {
-    const result = check({ purpose: words[0], id: words[1], repo, job, at, staged, outside, base, skip, deferP2: options["defer-p2"] });
+    const result = check({ purpose: words[0], id: words[1], repo, job, at, staged, outside, base, skip, knownIssue });
     console.log(JSON.stringify(result, null, 1));
     process.exitCode = result.verified ? 0 : 1;
   } else {
-    console.error(`Usage: codex-evidence.sh state | request PURPOSE [SCOPE] [ROUND] [--notes] | check PURPOSE ID [SCOPE] [--at COMMIT [--staged VERSION]...] [--job JOB] [--outside FILE]... [--defer-p2 REASON]   [--repo DIR]
+    console.error(`Usage: codex-evidence.sh state | request PURPOSE [SCOPE] [ROUND] [--notes] | check PURPOSE ID [SCOPE] [--at COMMIT [--staged VERSION]...] [--job JOB] [--outside FILE]... [--known-issue REASON]   [--repo DIR]
 PURPOSE: plan, code, repair, consult
 SCOPE, for code and repair: [--base COMMIT] [--skip "FILE=KIND: why"]...   KIND: ${KINDS.replaceAll("|", ", ")}
 ROUND, for repair: --after ID [--job JOB] [--owner-allows "WORDS"]

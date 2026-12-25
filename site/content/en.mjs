@@ -5,14 +5,14 @@ const words = ["Not a stated focus", "In part or when needed", "Central"];
 
 export default {
   lang: "en", dir: "",
-  title: "DevHarness Policy: Claude Code owns the task, Codex reviews it",
+  title: "DevHarness: Claude Code owns the task, Codex reviews it",
   description: "Development rules for Claude Code. Claude carries a task from request to report, Codex reviews it independently, and you decide on product and risk.",
   ui: { skip: "Skip to content", nav: "Sections", other: "Tiếng Việt", otherLang: "vi", start: "Install it", version: "Version", releases: "Releases",
     releasesIntro: "This page is rebuilt with every release, so it always describes the latest version.", releaseId: "Release id of version",
     older: "Earlier releases", licence: "MIT License", source: "Source code", issues: "Report a problem", downloads: "Releases on GitHub", changelog: "Full changelog", copy: "Copy", copied: "Copied", failed: "Select and copy" },
-  nav: [["why", "Why"], ["how", "How it works"], ["compare", "Compare"], ["start", "Get started"], ["faq", "Q&amp;A"], ["releases", "Releases"]],
+  nav: [["why", "Why"], ["how", "How it works"], ["compare", "Compare"], ["different", "What makes it different"], ["start", "Get started"], ["faq", "Q&amp;A"], ["releases", "Releases"]],
   headline: "Claude Code does the work. Codex checks it. You decide what matters.",
-  lead: `<p>DevHarness Policy is a set of rules for Claude Code. Ask for a change in plain words. Claude picks as much process as the risk calls for, builds and tests the change, has a second AI model review it, and tells you honestly where it stands.</p>`,
+  lead: `<p>DevHarness is a set of rules for Claude Code. Ask for a change in plain words. Claude picks as much process as the risk calls for, builds and tests the change, has a second AI model review it, and tells you honestly where it stands.</p>`,
   journey: { alt: "The way of a task: you ask for a change, Claude builds and tests it, Codex reviews it independently, a script checks the evidence, and you get one clear status.", ask: "You ask for a change", build: "Claude builds and tests", review: "reviews it independently", check: "A script checks the evidence", status: "You get one clear status" },
   body: `
 <section class="band" id="why"><h2>Why this project exists</h2>
@@ -56,57 +56,57 @@ ${route("across", [
 ${table(["Status", "Meaning", "What you do"], [
   [status("ok", "DONE_SIMPLE"), "A Simple task, and its checks passed", "Nothing"],
   [status("ok", "DONE"), "Every required check passed, a verified review covers this version, and all serious findings are settled", "Nothing"],
-  [status("part", "DONE_WITH_OPEN_P2"), "As above, with one limited defect left open and named", "Decide whether you accept it"],
+  [status("part", "DONE_WITH_KNOWN_ISSUE"), "As above, with one limited defect left open and named", "Decide whether you accept it"],
   [status("wait", "REVIEW_PENDING"), "Built and checked, but the review is missing or could not be verified, does not cover the final code, or left a limited defect open. The line says which", "Pick one of the choices Claude names, such as one more check"],
   [status("ask", "NEEDS_DECISION"), "Waiting for a decision only you can make", "Answer the question"],
   [status("stop", "BLOCKED"), "Claude cannot continue, or a required check failed or did not run", "Run the command Claude names, or remove the obstacle"],
 ])}
-<h3>How serious a finding is: P0 to P3</h3>
-<p>Codex gives every problem it finds a level. The level decides whether Claude may report the task as done. The examples belong to one request: “Let admins filter users by sign-up date.”</p>
+<h3>How serious a finding is: DANGER to MINOR</h3>
+<p>Codex gives every problem it finds a level. The level decides whether Claude may report the task as done. The examples belong to one request: “Let admins filter users by sign-up date.” Reports made before version 1.2.0 use P0, P1, P2 and P3 for the same four levels, and <code>DONE_WITH_OPEN_P2</code> for <code>DONE_WITH_KNOWN_ISSUE</code>.</p>
 ${table(["Level", "Meaning", "Example", "Effect on the status"], [
   [severity(0), "Data loss, a severe security problem, or a fundamentally wrong approach", "Opening the filter deletes users outside the chosen dates", "Never done: <code>BLOCKED</code> or <code>NEEDS_DECISION</code>"],
   [severity(1), "The main function is wrong, something important broke, or a significant security problem", "The list also shows users of other companies", "Never done: <code>BLOCKED</code> or <code>NEEDS_DECISION</code>"],
-  [severity(2), "A real defect with limited effect, or an important test is missing", "Users who signed up on the last day are missing", "Fixed or disproved before <code>DONE</code>. While it is open, <code>REVIEW_PENDING</code> at best. Left on purpose with a reason, <code>DONE_WITH_OPEN_P2</code> at best"],
+  [severity(2), "A real defect with limited effect, or an important test is missing", "Users who signed up on the last day are missing", "Fixed or disproved before <code>DONE</code>. While it is open, <code>REVIEW_PENDING</code> at best. Left on purpose with a reason, <code>DONE_WITH_KNOWN_ISSUE</code> at best"],
   [severity(3), "Minor", "Two variables have confusing names", "Does not hold back <code>DONE</code>"],
 ])}
 <p>Claude checks each finding against the code first. A finding that is proven wrong no longer counts. Optional ideas are marked as suggestions and have no level.</p>
 <h3>What Codex concludes</h3>
-<p>Each review also ends with one verdict. The stricter of the two counts. A <code>PASS</code> with an open P1 is not done, and a <code>BLOCK</code> prevents <code>DONE</code> even without a single finding, until evidence or a new check settles it.</p>
+<p>Each review also ends with one verdict. The stricter of the two counts. A <code>PASS</code> with an open BROKEN finding is not done, and a <code>BLOCK</code> prevents <code>DONE</code> even without a single finding, until evidence or a new check settles it.</p>
 ${table(["Verdict", "Meaning"], [
   ["<code>PASS</code>", "Nothing left to fix"],
-  ["<code>PASS_WITH_MINOR_NOTES</code>", "Only P3 findings"],
-  ["<code>CHANGES_REQUIRED</code>", "The change caused a P1 or P2 that needs fixing"],
-  ["<code>BLOCK</code>", "A P0, or the approach itself is wrong"],
+  ["<code>PASS_WITH_MINOR_NOTES</code>", "Only MINOR findings"],
+  ["<code>CHANGES_REQUIRED</code>", "The change caused a BROKEN or LIMITED finding that needs fixing"],
+  ["<code>BLOCK</code>", "A DANGER finding, or the approach itself is wrong"],
   ["<code>INCONCLUSIVE</code>", "Codex could not inspect the change, so the status is <code>REVIEW_PENDING</code> at best"],
 ])}
 <h3>What a report looks like</h3>
-<figure class="report"><figcaption>Example</figcaption><p class="ask"><b>You</b>Let admins filter users by sign-up date.</p><div><b>Claude</b><dl><dt>Changed</dt><dd>A start and an end date above the user list. The end date is included in the results.</dd><dt>Checks</dt><dd>Unit tests, type check and browser tests passed.</dd><dt>Codex</dt><dd>One P2: users who signed up on the last day were missing. Fixed, with a test, and the repair was reviewed.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness %VERSION%)</p></div></figure>
+<figure class="report"><figcaption>Example</figcaption><p class="ask"><b>You</b>Let admins filter users by sign-up date.</p><div><b>Claude</b><dl><dt>Changed</dt><dd>A start and an end date above the user list. The end date is included in the results.</dd><dt>Checks</dt><dd>Unit tests, type check and browser tests passed.</dd><dt>Codex</dt><dd>One LIMITED finding: users who signed up on the last day were missing. Fixed, with a test, and the repair was reviewed.</dd></dl><p class="end">Standard: ${status("ok", "DONE")} (DevHarness %VERSION%)</p></div></figure>
 </section>
 
 <section class="band" id="compare"><h2>How it compares with similar tools</h2>
-<p>These projects solve related problems, and several do far more than this one. The table shows where each puts its weight.</p>
-${matrix("Where each tool puts its weight", ["Tool", "Works in many AI tools", "Shapes product and design", "Keeps a specification", "Tests come first", "Process grows with the task", "Another model reviews"], [
-  ["DevHarness Policy", 0, 0, 0, 0, 2, 2],
-  ["Compound Engineering", 2, 2, 1, 0, 1, 1],
-  ["Superpowers", 2, 2, 1, 2, 1, 0],
-  ["GitHub Spec Kit", 2, 1, 2, 0, 1, 0],
-  ["OpenSpec", 2, 1, 2, 0, 0, 0],
-  ["BMad Method", 2, 2, 2, 0, 2, 0],
-  ["Codex plugin", 0, 0, 0, 0, 0, 2],
+<p>These projects solve related problems, and several do far more than this one. The table looks at the points DevHarness puts its weight on. What the others are stronger in is described below it.</p>
+${matrix("What DevHarness puts its weight on, and how the others compare", ["Tool", "Easy to use: no commands to learn", "Set up once for all projects", "Quick with small tasks", "Another model reviews", "Notices code changed after the review", "One status line says what is missing"], [
+  ["DevHarness", 2, 2, 2, 2, 2, 2],
+  ["Compound Engineering", 0, 0, 1, 1, 1, 0],
+  ["Superpowers", 2, 2, 1, 0, 0, 0],
+  ["GitHub Spec Kit", 0, 0, 1, 0, 0, 1],
+  ["OpenSpec", 1, 0, 0, 0, 0, 0],
+  ["BMad Method", 1, 0, 2, 0, 0, 0],
+  ["Codex plugin", 1, 2, 0, 2, 0, 0],
 ].map(([name, ...n]) => [name, ...n.map((x) => mark(x, words))]))}
 <p class="legend">${mark(2, words)}${mark(1, words)}${mark(0, words)}</p>
 <p class="note">A dash means that the documentation we read does not present it as a focus, not that it is impossible.</p>
 <h3>In more detail</h3>
 ${table(["Tool", "What it is", "How work gets reviewed", "Choose it when"], [
-  ["DevHarness Policy", "One short rule file, two guides and two helper scripts for Claude Code", "Always by another model from Standard mode up, and a script checks the evidence", "You use Claude Code and Codex, and want dependable reports without learning commands"],
-  [link("https://github.com/EveryInc/compound-engineering-plugin", "Compound Engineering"), "A plugin of 39 skills around brainstorm, plan, build, review and capturing lessons, for 14 agent hosts", "Several reviewer roles. A pass by another model is added when the change warrants it", "You want a full skill library that builds up knowledge in each project"],
+  ["DevHarness", "One short rule file, two guides and two helper scripts for Claude Code", "Always by another model from Standard mode up, and a script checks the evidence", "You use Claude Code and Codex, and want dependable reports without learning commands"],
+  [link("https://github.com/EveryInc/compound-engineering-plugin", "Compound Engineering"), "A plugin of 36 skills around brainstorm, plan, build, review and capturing lessons, for 14 agent hosts", "Several reviewer roles. A pass by another model is added when the change warrants it", "You want a full skill library that builds up knowledge in each project"],
   [link("https://github.com/obra/superpowers", "Superpowers"), "A complete development method made of skills, with design sign-off and strict test-first work, for many agents", "Reviews by fresh subagents, per task or for the whole branch", "You want strong test discipline and like to approve the design first"],
   [link("https://github.com/github/spec-kit", "GitHub Spec Kit"), "A toolkit of processes and templates around specifications, for many agents", "The implementation is compared with the specification until the two converge", "The specification should lead, or a team needs a shared, customisable process"],
   [link("https://github.com/Fission-AI/OpenSpec", "OpenSpec"), "Lightweight specifications kept in the repository as a proposal, design and tasks per change, for 30+ tools", "You review the plan before code is written", "You want a lasting record of what each change was meant to do"],
   [link("https://github.com/bmad-code-org/BMAD-METHOD", "BMad Method"), "An agile method with specialist agents, from idea to delivery, plus optional modules", "Verification is part of the method, and a test module can be added", "You want guidance on product, design and architecture as well as code"],
   [link("https://github.com/openai/codex-plugin-cc", "Codex plugin for Claude Code"), "OpenAI's official bridge from Claude Code to Codex", "Codex reviews when you type the command, or through an optional review gate", "You want to call Codex yourself. DevHarness is built on this plugin"],
 ])}
-<p class="note">Based on each project's own documentation, read on 24 December 2026. They change quickly, so check their pages before you choose.</p>
+<p class="note">Based on each project's own documentation, read on 25 December 2026. They change quickly, so check their pages before you choose.</p>
 <h3>Can I combine them?</h3>
 <p>Specification tools such as OpenSpec go well with DevHarness, because it follows whatever the project already prescribes. Single skills from other collections are fine too. Avoid running two complete workflows at once, since they would compete over when to plan and when to review.</p>
 </section>
@@ -118,7 +118,7 @@ ${cards("points", [
   [icon.light, `Very little to maintain`, `Text and two command-line helpers. No background service, no hooks, no third-party packages. Longer guides are opened only when a task needs them.`],
   [icon.gap, `Honest when something is missing`, `A test that did not run or a review that failed shows up in the status instead of a footnote.`],
   [icon.undo, `Safe to try`, `The installer backs up every file it changes, stops if it meets something unexpected, and can restore the earlier state exactly.`],
-  [icon.flask, `Tested itself`, `About 400 offline tests, run on macOS and Linux, cover the installer and the evidence check, including damaged files, edited files and answers that belong to another review.`],
+  [icon.flask, `Tested itself`, `Thousands of test cases, run on macOS and Linux, cover the installer and the evidence check, including damaged files, edited files and answers that belong to another review.`],
 ])}
 <h3>What it cannot do</h3>
 <ul class="limits">
@@ -126,7 +126,7 @@ ${cards("points", [
 <li><strong>It guards against mix-ups, not forgery.</strong> The evidence shows that Codex answered this request about this code. It cannot prove that Codex understood it.</li>
 <li><strong>The fingerprint does not see everything.</strong> Files ignored by Git are left out. The contents of submodules and nested repositories, and files that may hold secrets, are not read, only listed.</li>
 <li><strong>Review costs time and usage</strong> on both subscriptions, and there is no automatic replacement if one runs out.</li>
-<li><strong>It is made for Claude Code with Codex.</strong> Other agents are not supported.</li>
+<li><strong>It is made for Claude Code with Codex.</strong> Support for other AI agents is in development.</li>
 </ul>
 <p>${link(`${REPO}/blob/main/LIMITATIONS.md`, "All known limitations")}</p>
 </section>
@@ -142,7 +142,7 @@ ${code("/plugin marketplace add openai/codex-plugin-cc\n/plugin install codex@op
 <li><h3>Install</h3>
 <p>In Terminal, not inside Claude. The sandbox stops Claude from changing its own rules, and that is intended.</p>
 ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
-<p>This adds one rule in <code>~/.claude/rules</code> and the package in <code>~/dev-harness-policy</code>. Your settings, hooks, plugins and CLAUDE.md stay as they are.</p></li>
+<p>This adds one rule in <code>~/.claude/rules</code> and the package in <code>~/.dev-harness</code>. Your settings, hooks, plugins and CLAUDE.md stay as they are.</p></li>
 <li><h3>Let Codex out of the sandbox, if you use it</h3>
 <p>With Claude Code's sandbox on, Codex cannot start, so work that needs a review ends as <code>REVIEW_PENDING</code>, and Critical work stops before its risky part as <code>BLOCKED</code> or <code>NEEDS_DECISION</code>. You can allow it per project by merging this into <code>.claude/settings.local.json</code>:</p>
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
@@ -161,17 +161,16 @@ ${table(["You write", "What to expect"], [
 </ol>
 <h3>Update without a restart</h3>
 <p>Type this in your Claude chat, with the exclamation mark:</p>
-${code("! sh ~/dev-harness-policy/scripts/install.sh update")}
+${code("! sh ~/.dev-harness/scripts/install.sh update")}
 <p>It downloads the newest release, checks every file, saves the old state and installs. Claude sees the result, reads the new rules and goes on in the same chat. Your other open chats notice the new version at the start of their next task, or at once if you type <code>/compact</code>.</p>
 <p><strong>Which version is this chat using?</strong> Look at the last line of any report, such as <code>Standard: DONE (DevHarness %VERSION%)</code>, or ask Claude.</p>
-<p>Coming from 1.0.9 or older? Run <code>git pull &amp;&amp; sh scripts/install.sh install</code> in the cloned folder one last time, then <code>/compact</code> in open chats.</p>
 <h3>Everyday commands</h3>
 ${table(["Goal", "Command"], [
-  ["Check the installation", "<code>sh ~/dev-harness-policy/scripts/install.sh verify</code>"],
-  ["Update to the newest release", "<code>sh ~/dev-harness-policy/scripts/install.sh update</code>"],
-  ["Turn it off, keep the package", "<code>sh ~/dev-harness-policy/scripts/install.sh disable</code>"],
-  ["List the saved states", "<code>sh ~/dev-harness-policy/scripts/install.sh backups</code>"],
-  ["Remove it", "<code>sh ~/dev-harness-policy/scripts/install.sh remove</code>"],
+  ["Check the installation", "<code>sh ~/.dev-harness/scripts/install.sh verify</code>"],
+  ["Update to the newest release", "<code>sh ~/.dev-harness/scripts/install.sh update</code>"],
+  ["Turn it off, keep the package", "<code>sh ~/.dev-harness/scripts/install.sh disable</code>"],
+  ["List the saved states", "<code>sh ~/.dev-harness/scripts/install.sh backups</code>"],
+  ["Remove it", "<code>sh ~/.dev-harness/scripts/install.sh remove</code>"],
 ])}
 <p>${link(`${REPO}/blob/main/docs/troubleshooting.md`, "Troubleshooting")} · ${link(`${REPO}/blob/main/docs/rollback.md`, "Going back to an earlier state")}</p>
 </section>
@@ -179,20 +178,19 @@ ${table(["Goal", "Command"], [
 <section class="band tint" id="faq"><h2>Questions and answers</h2>
 ${faq([
   ["What may I do with the code?", "It is open source under the MIT License. You may use, change and share it, also commercially, as long as the copyright and licence text stay with it."],
-  ["Do I need AgentKit?", "No. DevHarness needs Claude Code, Node, Git and the Codex plugin, and never calls AgentKit. AgentKit is a separate collection of skills. If you have none of it, nothing is missing, and the sentence about it in the rules has no effect."],
-  ["What if I already use AgentKit?", "Both can stay installed, because the installer does not touch AgentKit's files. Claude then reads the rules of both. Where they disagree about the workflow, the DevHarness rules say that DevHarness decides. Skills for a single step, such as interface design, remain useful. Skills that run a whole build, review or shipping loop, such as <code>ak-cook</code>, should not be used for the same task. These are instructions, so Claude may occasionally follow the wrong set, and two sets take up more of each session's context."],
-  ["How does it differ from Compound Engineering, and what does it do better?", `They have different goals. ${link("https://github.com/EveryInc/compound-engineering-plugin", "Compound Engineering")} is a broad library of 39 skills, from idea to pull request. It works in 14 agent hosts and writes lessons down for the next task. DevHarness is one short policy about a dependable result. It is the stronger choice in four points:</p><ul><li><strong>Review by another model:</strong> Codex reviews every task from Standard mode up. Compound Engineering uses another model when you ask or when it sees a serious risk, and falls back to a reviewer on the same host if that model is not available. DevHarness then reports <code>REVIEW_PENDING</code>.</li><li><strong>Evidence:</strong> Compound Engineering records the reviewed commit and reviewers. DevHarness also has a script that compares the review with the present code, including uncommitted changes, so a later edit cancels it.</li><li><strong>Final status:</strong> one line says whether the work is done, and if not, what is missing and what you can choose.</li><li><strong>Effort:</strong> there are no commands to learn.</li></ul><p>Compound Engineering is stronger in product ideas, specialist reviewers, collected knowledge and choice of tools. This compares the documentation as of 25 December 2026. We have not measured which one leads to fewer bugs.`],
+  ["Does DevHarness work with the skills I already have in Claude Code?", "Yes. You do not have to remove or change anything. The installer does not touch your skills, and Claude keeps using them for single steps, such as interface design or writing documents. Only skills that run a whole build, review or shipping loop should not be used for the same task, because then two workflows compete. In that case the DevHarness rules say that DevHarness decides. These are instructions, so Claude may occasionally follow the wrong set."],
+  ["How does it differ from Compound Engineering, and what does it do better?", `They have different goals. ${link("https://github.com/EveryInc/compound-engineering-plugin", "Compound Engineering")} is a broad library of 36 skills, from idea to pull request. It works in 14 agent hosts and writes lessons down for the next task. DevHarness is one short policy about a dependable result. It is the stronger choice in four points:</p><ul><li><strong>Review by another model:</strong> Codex reviews every task from Standard mode up. Compound Engineering uses another model when you ask or when it sees a serious risk, and falls back to a reviewer on the same host if that model is not available. DevHarness then reports <code>REVIEW_PENDING</code>.</li><li><strong>Evidence:</strong> Compound Engineering records the reviewed commit and reviewers. DevHarness also has a script that compares the review with the present code, including uncommitted changes, so a later edit cancels it.</li><li><strong>Final status:</strong> one line says whether the work is done, and if not, what is missing and what you can choose.</li><li><strong>Effort:</strong> there are no commands to learn.</li></ul><p>Compound Engineering is stronger in product ideas, specialist reviewers, collected knowledge and choice of tools. This compares the documentation as of 25 December 2026. We have not measured which one leads to fewer bugs.`],
   ["Do I need both a Claude and a Codex subscription?", "You need access to both for the full workflow. Without Codex, Simple tasks work normally. Standard work and the reversible parts of Complex work are finished and end as <code>REVIEW_PENDING</code>. For Critical work, Claude only investigates and prepares, then reports <code>BLOCKED</code> or <code>NEEDS_DECISION</code>."],
   ["Does it slow down small tasks?", "Hardly. A Simple task gets an edit, a targeted check and a report. Plain questions get a plain answer."],
   ["Why not let Claude review its own code?", "It does check its own work. But a reviewer that shares the author's assumptions tends to miss the same things. A different model is no guarantee, only a more independent look."],
-  ["How often does Codex check a repair?", "Twice at most, and once more if only a limited defect (P2) is left. The script counts the rounds and refuses one too many. Claude then reports what is still open, and you decide whether to allow another. A review that failed for technical reasons does not count as a round."],
+  ["How often does Codex check a repair?", "Twice at most, and once more if only a LIMITED finding is left. The script counts the rounds and refuses one too many. Claude then reports what is still open, and you decide whether to allow another. A review that failed for technical reasons does not count as a round."],
   ["Does a review still count after I commit?", "Yes, if the content is the same. That also holds when several commits are joined into one. The check then also makes sure that every reviewed file is in the commit and that nothing unreviewed came in. It does not work where Git changes files while committing, such as line endings or LFS, or for the first commit of a repository."],
   ["What if Claude and Codex disagree?", "Claude tests the finding against the code. If it is real, it gets fixed. If it is wrong, Claude rejects it and shows the evidence. Serious findings that nobody could settle keep the status at <code>BLOCKED</code> or <code>NEEDS_DECISION</code>."],
   ["Why does DevHarness instruct instead of enforce?", "Because the decisions that matter most need judgement: how risky a change is, whether a finding is real, whether a test proves anything. A script can block a command, but it cannot decide those. Strict blocking would also stop legitimate work and need hooks in your settings, while plain text is easy to read, change and remove. The price is that Claude can miss a rule. So DevHarness adds two things: a script that checks whether a review really covers the present code, and a status that names what is missing. Leave hard limits to tools built for them: permission rules, the sandbox, branch protection and required CI checks. Use both."],
   ["Will it push or deploy by itself?", "The rules forbid pushing, merging, deploying and deleting data unless you ask for that action. They are instructions, so protect important branches and environments as well."],
   ["Does it send my code anywhere?", "DevHarness has no server and collects nothing. Claude Code and Codex send what they read to their providers, as they always do. Claude is told never to pass secrets to Codex, and the evidence script never opens files such as <code>.env</code>."],
   ["Does it work with my editor and language?", "Yes. It works in any Claude Code session, whatever the terminal, editor or programming language."],
-  ["Can I turn it off for one project?", `Yes. Add <code>{ "claudeMdExcludes": ["/Users/YOU/.claude/rules/dev-harness-policy.md"] }</code> to the project's <code>.claude/settings.local.json</code>.`],
+  ["Can I turn it off for one project?", `Yes. Add <code>{ "claudeMdExcludes": ["/Users/YOU/.claude/rules/dev-harness.md"] }</code> to the project's <code>.claude/settings.local.json</code>.`],
   ["Can I change the rules?", "Yes. An update replaces your edited file, but saves it in the backup first and tells you. For project-specific rules, use the project's CLAUDE.md, which updates never touch."],
   ["Why does it say REVIEW_PENDING when every check passed?", "Because the review is not settled. Codex may have been unable to start, its answer may not have passed the evidence check, the code may have changed after the review, or the last review may have left a limited defect open. Claude says which it is, and names your choices on the same line. The limit is two repair rounds, plus one last check if only limited defects remain. Without it, two AI models could go on correcting each other at your expense."],
   ["Why does it say BLOCKED when the code looks finished?", "Usually a required check could not run, often browser tests that need a local port. Claude names the exact command. Run it yourself, and Claude continues from the result."],

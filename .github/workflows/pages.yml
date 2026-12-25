@@ -80,7 +80,7 @@ jobs:
         run: |
           for page in "" vi/; do
             for try in $(seq 1 12); do
-              if curl -fsS "$URL$page?run=$GITHUB_RUN_ID-$try" | grep -qF "DevHarness Policy $VERSION<"; then echo "$URL$page shows $VERSION"; continue 2; fi
+              if curl -fsS "$URL$page?run=$GITHUB_RUN_ID-$try" | grep -qF "DevHarness $VERSION<"; then echo "$URL$page shows $VERSION"; continue 2; fi
               sleep 10
             done
             echo "::error::$URL$page does not show version $VERSION"; exit 1

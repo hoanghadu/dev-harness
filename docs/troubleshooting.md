@@ -11,11 +11,12 @@
 | `check` says no job carries the ID | `check` ran in another folder than the review was sent from, the chat was closed, or Codex never started |
 | `check` says the code is not the code that was reviewed | Something changed after the review. Ask for a `repair` review of that change. If no file changed, repeat the check exactly as `request` printed it, with `--at` and any `--staged`, or a commit counts as a change. Also look for a partly staged file, or a sandbox that was switched on or off: inside it, the size and time of files such as `.env.example` are hidden. Undo that, or ask for a new review |
 | `BLOCKED` because browser tests or a local server could not run | The sandbox does not let Claude open a local port. Leave it on, and run the command that Claude names yourself, in Terminal or as `! command` in the chat. Claude continues from the result |
-| `check` is verified, but says `REVIEW_PENDING` | `held_back_by` says why: files nobody read, an open P2 without a reason, or an answer that cannot be read reliably |
+| `check` is verified, but says `REVIEW_PENDING` | `held_back_by` says why: files nobody read, an open LIMITED finding without a reason, or an answer that cannot be read reliably |
 | `check` says the reviewer does not list changed files | The review left out part of the change. Ask again with a new request |
-| `check` says the review scope is not the one requested | Repeat `--base` and `--skip` exactly as `request` printed them |
+| `check` says the review scope is not the one requested | Run the whole `check` command that `request` printed, with every option |
 | `check` says the commit or the index does not hold exactly what was reviewed | It names the files. Something was left out of the commit, came in without a review, or was staged since. Correct that and check again |
 | `request repair` needs `--after`, or says the review has a later one | Name the last review that verified. The message gives its ID |
+| `request repair` says the first check found other code or other options | The review was never confirmed, so it is no round. Restore the reviewed code and run the printed `check` command again, or name the review before it with `--after` |
 | `request repair` says the repair limit is reached | Claude reports what is open. If you want one more round, say so |
 | `request` says nothing differs | The work is committed. Name the branch or commit it started from with `--base` |
 | `request` reports unresolved merge conflicts | Finish the merge first: edit the files, mark each with `git add` or `git rm`, then ask again |

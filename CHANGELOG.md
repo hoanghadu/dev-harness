@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 (2026-12-25)
+
+Levels and one status now have names that say what they mean. When Claude asks for a review, and how strict each level is, stays the same:
+
+- P0 is now DANGER, P1 is BROKEN, P2 is LIMITED and P3 is MINOR, in reports, documents and the output of `check`. Codex still writes the short codes, and the script translates them.
+- The status `DONE_WITH_OPEN_P2` is now `DONE_WITH_KNOWN_ISSUE`.
+- For scripts that read the output of `check`: `findings` has the new names as keys, `deferred_p2` is now `known_issue`, and `best_status` can be the new status. The option `--defer-p2` is now `--known-issue`. The old one still works.
+- A commit that removes a file from Git is accepted if the removal was reviewed, also when the branch itself had added the file. A commit that keeps the file is refused. A deleted file that was restored as it had been may be committed again.
+- Something staged that was left out of a review may be dropped again. Before, the review no longer counted.
+- A review whose first `check` fails because the code had changed is no longer counted as a repair round.
+- The offline tests now also try thousands of combinations of committed, staged and edited versions of a file.
+
 ## 1.1.0 (2026-12-25)
 
 Less handwork around a review, and two things that depended on Claude's memory are now checked by the script. When Claude asks for a review, and what each status means, stays the same:

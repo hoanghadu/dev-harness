@@ -33,7 +33,7 @@ const version = fs.readFileSync(path.join(ROOT, "VERSION"), "utf8").trim();
 test("the present state is accepted", null);
 test("a new VERSION alone", "but VERSION is 9.9.9", ({ edit, resum }) => { edit("VERSION", () => "9.9.9\n"); resum(); });
 for (const f of ["README.md", "rules/development.md", "docs/rollback.md"])
-  test(`an old version in ${f}`, `${f} does not name version`, ({ edit, resum }) => { edit(f, (s) => `${s.replace(version, "0.0.1")}\n# DevHarness Policy ${version}\nDEVHARNESS-POLICY v${version}: the ${version} release folder\n`); resum(); });
+  test(`an old version in ${f}`, `${f} does not name version`, ({ edit, resum }) => { edit(f, (s) => `${s.replace(version, "0.0.1")}\n# DevHarness ${version}\nDEVHARNESS v${version}: the ${version} release folder\n`); resum(); });
 test("an edited file with the old manifest", "SHA256SUMS does not match: README.md", ({ edit }) => edit("README.md", (s) => `${s}\n`));
 test("a file missing from the manifest", "does not list exactly", ({ edit }) => edit("SHA256SUMS", (s) => s.replace(/^.*README\.md\n/m, "")));
 test("a file twice in the manifest", "does not list exactly", ({ edit }) => edit("SHA256SUMS", (s) => s + s.split("\n")[0] + "\n"));

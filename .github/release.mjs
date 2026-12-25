@@ -63,7 +63,7 @@ ${translated.get(version).map((n) => `- ${n}`).join("\n")}
 
 \`${createHash("sha256").update(git("show", `${commit}:SHA256SUMS`)).digest("hex")}\`
 
-After installing, compare it with \`sh ~/dev-harness-policy/scripts/install.sh verify\`. Guide: https://hoanghadu.github.io/dev-harness/
+After installing, compare it with \`sh ~/${git("show", `${commit}:scripts/install.sh`).match(/^PKG=(\S+)$/m)[1]}/scripts/install.sh verify\`. Guide: https://hoanghadu.github.io/dev-harness/
 `;
 const found = JSON.parse(run("gh", ["release", "list", "--limit", "1000", "--json", "tagName,isDraft"])), existing = new Set(found.map((r) => r.tagName));
 const draft = found.find((r) => r.isDraft && versions.some((v) => r.tagName === `v${v.version}`));
@@ -73,8 +73,11 @@ const blocked = versions.filter((v) => !existing.has(`v${v.version}`) && !tags.h
 if (blocked.length) stop(`GitHub does not let this workflow tag older commits with other workflow files. The owner has to push these tags, then rerun the newest run:\n${blocked.map((v) => `git tag v${v.version} ${v.commit}`).join("\n")}\ngit push origin ${blocked.map((v) => `v${v.version}`).join(" ")}`);
 const plain = (s) => s.replace(/\r/g, "").trim();
 for (const v of versions.reverse()) {
-  const tag = `v${v.version}`, text = notes(v), latest = v === versions.at(-1);
-  if (!existing.has(tag)) { run("gh", ["release", "create", tag, ...(tags.has(tag) ? ["--verify-tag"] : ["--target", v.commit]), "--title", `DevHarness Policy ${v.version}`, `--latest=${latest}`, "--notes-file", "-"], text); console.log(`created ${tag}`); }
-  else if (plain(JSON.parse(run("gh", ["release", "view", tag, "--json", "body"])).body) !== plain(text)) { run("gh", ["release", "edit", tag, "--notes-file", "-"], text); console.log(`corrected the notes of ${tag}`); }
-  else console.log(`${tag} is up to date`);
+  const tag = `v${v.version}`, title = `DevHarness ${v.version}`, text = notes(v), latest = v === versions.at(-1);
+  if (!existing.has(tag)) { run("gh", ["release", "create", tag, ...(tags.has(tag) ? ["--verify-tag"] : ["--target", v.commit]), "--title", title, `--latest=${latest}`, "--notes-file", "-"], text); console.log(`created ${tag}`); }
+  else {
+    const now = JSON.parse(run("gh", ["release", "view", tag, "--json", "body,name"]));
+    if (now.name === title && plain(now.body) === plain(text)) { console.log(`${tag} is up to date`); continue; }
+    run("gh", ["release", "edit", tag, "--title", title, "--notes-file", "-"], text); console.log(`corrected the title or notes of ${tag}`);
+  }
 }

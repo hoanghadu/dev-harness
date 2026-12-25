@@ -3,6 +3,6 @@
 <rect width="1200" height="630" fill="#00463c"/>
 <g stroke-width="46"><path d="M860 -40V670" stroke="#d3ee82"/><path d="M860 175h85a140 140 0 0 1 0 280h-85" stroke="#ff6f59"/></g>
 <circle cx="860" cy="175" r="24" fill="#00352d"/><circle cx="860" cy="455" r="24" fill="#00352d"/>
-<g fill="#fff" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><text x="80" y="250" font-size="78" font-weight="700">DevHarness</text><text x="80" y="336" font-size="78" font-weight="700">Policy</text>
-<g font-size="33" fill="#dcebe6"><text x="80" y="420">Claude Code does the work.</text><text x="80" y="466">Codex checks it. You decide.</text></g></g>
+<g fill="#fff" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><text x="80" y="290" font-size="96" font-weight="700">DevHarness</text>
+<g font-size="33" fill="#dcebe6"><text x="80" y="376">Claude Code does the work.</text><text x="80" y="422">Codex checks it. You decide.</text></g></g>
 </svg>

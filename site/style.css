@@ -138,8 +138,9 @@ details[open]>summary::after{transform:rotate(225deg);top:28px}summary:hover{col
 
 footer.band{background:var(--green);color:#fff;padding-block:28px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 32px}footer p{margin:0}footer a{color:#fff}.more{margin-top:28px}
 
+/* Below this width the seven links do not fit beside the name and the buttons. */
+@media(max-width:1220px){html{scroll-padding-top:16px}header.band{position:static}header nav{order:3;flex:1 0 100%}.tools{margin-left:auto}}
 @media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.journey{max-width:520px}
-html{scroll-padding-top:16px}header.band{position:static}header nav{order:3;flex:1 0 100%}.tools{margin-left:auto}
 .across{grid-template-columns:minmax(0,1fr);gap:24px}.across li{padding-left:72px;position:relative;margin:0}.across .icon{position:absolute;left:0;top:0}.across::before{left:20px;right:auto;top:24px;bottom:60px;width:7px;height:auto}}
 @media(max-width:700px){
 .roles{grid-template-columns:minmax(0,1fr);gap:28px}.roles>div{position:relative;padding-left:78px;min-height:64px}.roles .icon{position:absolute;left:0;top:0}.roles::before{left:25px;right:auto;top:28px;bottom:60px;width:7px;height:auto}

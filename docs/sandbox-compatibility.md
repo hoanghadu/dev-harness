@@ -20,7 +20,7 @@ Tested with a real review:
 |---|---|
 | Prompt in double quotes, on one or several lines | Runs outside the sandbox, Codex works |
 | Prompt from a heredoc, `"$(cat <<'EOF' ...)"` | Stays inside, fails with `EPERM` |
-| Other commands | Still refused in `~/.codex`, the plugin data, `~/.claude/rules` and `~/dev-harness-policy` |
+| Other commands | Still refused in `~/.codex`, the plugin data, `~/.claude/rules` and `~/.dev-harness` |
 
 What you accept with it:
 

@@ -4,7 +4,7 @@
 
 Run the project's checks first. Then give the script your notes:
 
-    ~/dev-harness-policy/scripts/codex-evidence.sh request code --notes <<'NOTES'
+    ~/.dev-harness/scripts/codex-evidence.sh request code --notes <<'NOTES'
     Goal, acceptance criteria and guardrails: ...
     Checks I ran, with their results: ...
     Known limits: ...
@@ -30,9 +30,10 @@ Before you edit anything, run the `check` command that `request` printed, in the
 - `verified: true`: the review counts. Give the request, job and thread in your report, because the plugin deletes its records when the chat closes.
 - `verified: false`: the review does not count as finished, whatever its text says. `reasons` says why. Its findings may still be right, so look at them. Never pick another job because its verdict fits.
 - `files_missing` lists changed files the reviewer did not name as read. Ask again with a new request; for a repair, name the same `--after` ID, because an incomplete review is no round. Do not use `--skip` to make the message go away.
+- Codex writes P0, P1, P2 and P3. `check` prints them as DANGER, BROKEN, LIMITED and MINOR, and so do your reports. Only `unclear` quotes Codex as it wrote.
 - `best_status` is the best status you may report while the findings stand, and `held_back_by` says what is in the way. It knows nothing about the project's checks: `only_if` names that condition, and if one of them did not run, the status is BLOCKED. A finding you disprove with evidence no longer counts. When `contradiction` is true, go by the findings, not the verdict: settle them, then ask again. A BLOCK verdict always stands until evidence or a repair review settles it.
 - `unclear` quotes lines with a severity label or verdict outside the requested form. The script does not guess what they mean, so the review cannot lead to DONE. Settle what they say, then ask again.
-- An open P2 gives REVIEW_PENDING until you fix it, disprove it, or run `check` again with `--defer-p2 "REASON"`. Give a reason the owner would accept, and name both in the report.
+- An open LIMITED finding gives REVIEW_PENDING until you fix it, disprove it, or run `check` again with `--known-issue "REASON"`. Give a reason the owner would accept, and name both in the report.
 - `undecided` lists files nobody read, because they may hold secrets or belong to another repository. While one is left, the best status is REVIEW_PENDING. If the task did not touch the file, run `check` again with `--outside FILE` for each. If Git shows a change that is not yours, make the request with `--skip "FILE=unrelated: why"`. If the task did change it, leave it undecided, and name it in the report.
 
 If the plugin fails, report REVIEW_PENDING and name the error, or BLOCKED if a required check failed or did not run as well. There is no second route, because an answer from elsewhere cannot be tied to this request. Do not call it a quota problem unless Codex says so.
@@ -44,9 +45,9 @@ If the plugin fails, report REVIEW_PENDING and name the error, or BLOCKED if a r
 3. Rerun the affected checks.
 4. If the repair changes behaviour, ask Codex to check it, with `request repair --after ID --notes` and its own `check`. ID is the review whose findings you repaired, and the notes name each finding and what you did about it. The request lists the whole change again, because a repair can break the rest. If the reviewed state was committed, `--base COMMIT` narrows the review to what came after it.
 
-Two rounds at most, with one exception. If the check of the second round leaves a P2 but no P0 or P1, fix it and ask for one last check of that fix. The script counts the rounds, `check` prints `repairs_left`, and `request` refuses one too many. A review that failed is no round: name the same ID again. Do not start over with `request code` to get around the limit; that is for new work. If the owner allows another round, add `--owner-allows "WHAT THE OWNER SAID"`. If a P2 is open after the last round, stop: leave the code as reviewed and report the finding. If only P3 findings are left after a check, name them and leave them, because a fix that alters behaviour cancels the review.
+Two rounds at most, with one exception. If the check of the second round leaves a LIMITED finding but no DANGER or BROKEN one, fix it and ask for one last check of that fix. The script counts the rounds, `check` prints `repairs_left`, and `request` refuses one too many. A review that failed is no round: name the same ID again. Do not start over with `request code` to get around the limit; that is for new work. If the owner allows another round, add `--owner-allows "WHAT THE OWNER SAID"`. If a LIMITED finding is open after the last round, stop: leave the code as reviewed and report the finding. If only MINOR findings are left after a check, name them and leave them, because a fix that alters behaviour cancels the review.
 
-If a P0 or P1 is still open, keep the work, describe the problem and recommend the next step. Choose the status by the list in the policy, not by the verdict alone.
+If a DANGER or BROKEN finding is still open, keep the work, describe the problem and recommend the next step. Choose the status by the list in the policy, not by the verdict alone.
 
 Before you report, run the same `check` command again. It also holds after you committed the reviewed content or joined several commits, as long as the content is the same: `reviewed_commit` and `commit` then name both, and `state` and `reviewed_state` differ because the commit is part of the fingerprint. A plan and the very first commit of a repository cannot be carried over. If it no longer verifies, say what you changed. Only comments, wording in documentation and formatting may change after the last review. Anything that can alter behaviour, tests or configuration cancels it.
 
