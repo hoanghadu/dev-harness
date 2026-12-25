@@ -6,12 +6,21 @@ Run it in Terminal. Claude's sandbox protects `~/.claude/rules`, so Claude norma
     sh scripts/install.sh update           # get and install the newest release
     sh scripts/install.sh verify           # check everything
     sh scripts/install.sh verify RELEASE   # also check that it is that exact release
+    sh scripts/install.sh doctor           # look for what a review with Codex needs
     sh scripts/install.sh disable          # policy off, package stays
     sh scripts/install.sh remove           # policy and package files gone
     sh scripts/install.sh backups          # list the saved states
     sh scripts/install.sh restore BACKUP   # go back to one of them
 
 **What it changes.** Only the package files in `~/.dev-harness`, the rule `~/.claude/rules/dev-harness.md`, and new folders in `~/.dev-harness-backups`. It does not touch settings, hooks, plugins or CLAUDE.md.
+
+**Is everything ready?** Run `sh ~/.dev-harness/scripts/install.sh doctor` in your project, in Terminal. It looks at the installation, Node (18.18 or later), Git, the project folder, the Codex plugin, the Codex login, the sandbox exception and other rules that mention a workflow. Each line starts with one of three words:
+
+- `OK`: found and working, as far as this command can see. For the plugin that means it is on the disk, not that it is switched on.
+- `FIX`: missing. The line says what to do, and the exit code is 1.
+- `CHECK`: only you or a chat can tell. A listed sandbox exception, for example, does not prove that it matches.
+
+Links among the settings and rules are named, not followed. It writes nothing, uses no model and shows names of files, never their contents. For the login it runs `codex login status`, which may write to Codex's own folder, and does not open the login file.
 
 **Updating.** `sh ~/.dev-harness/scripts/install.sh update` works from any folder. It asks GitHub for the newest published release, downloads its files one by one and compares each with the release id in the release notes. Only then does it run the `install` of the new version, with the usual backup. It stops without a change if there is nothing newer, if a file does not match, or if the policy is switched off. It is the only command that uses the network, and it runs only when you call it.
 

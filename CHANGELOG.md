@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 (2026-12-26)
+
+Finding out why a review does not work took guessing. When Claude asks for a review, and what each status means, stays the same:
+
+- `install.sh doctor` looks at everything a review needs: the installation, Node, Git, the project folder, the Codex plugin, the Codex login, the sandbox exception and other rules that mention a workflow. It says what to do for each missing part, names what it cannot decide, and writes nothing.
+- When a Codex job failed, `check` now gives the plugin's reason, such as a used-up limit. Before, it could say that no job carried the request. A plugin that stops, one that answers with something unexpected and a result that cannot be read are told apart. Messages are cut to one line, and what looks like a login is removed.
+- A `REVIEW_PENDING` line also names the branch, so that a new chat can go on from it.
+
 ## 1.2.0 (2026-12-25)
 
 Levels and one status now have names that say what they mean. When Claude asks for a review, and how strict each level is, stays the same:

@@ -1,5 +1,5 @@
-<!-- DEVHARNESS v1.2.0: see ~/.dev-harness/docs/installation.md -->
-# Development policy (DevHarness 1.2.0)
+<!-- DEVHARNESS v1.3.0: see ~/.dev-harness/docs/installation.md -->
+# Development policy (DevHarness 1.3.0)
 
 Use this when a request would change code, configuration, tests or project docs, or asks for a technical design. Skip it for questions and other conversation.
 
@@ -38,7 +38,7 @@ Do obvious, reversible parts, such as a missing test, without asking. Mention ex
 
 Call the Agent tool with `subagent_type: "codex:codex-rescue"` and wait for the answer before you finish. Read `~/.dev-harness/rules/review.md` first. Its script writes the complete request from your notes: the goal, the constraints, the checks and their results, or your question. Send Codex exactly the short prompt it prints; longer prompts can fail in the sandbox. Never put secrets or unrelated code in the notes.
 
-Check each finding against the code or a test before acting on it. Reject wrong advice with evidence.
+Check each finding against code or a test before acting. Reject wrong advice with evidence.
 
 - One review per milestone, by Codex. No second review tool on the same change.
 - After a material repair, ask Codex to check only that repair. At most two repair rounds, plus one last if the worst finding left is LIMITED. The script counts them. Only the owner can allow more.
@@ -57,7 +57,7 @@ Say what changed, the check results and what Codex concluded. Write P0 to P3 as 
 - `DONE_SIMPLE`: Simple mode, checks passed.
 - `DONE`: every required check ran and passed, a verified Codex review covers this version, and every DANGER, BROKEN and LIMITED finding is fixed or disproved.
 - `DONE_WITH_KNOWN_ISSUE`: as `DONE`, but a LIMITED finding is deliberately left. Name it and the reason on the same line.
-- `REVIEW_PENDING`: built and checked, but the review is missing, outdated or left a LIMITED finding open. Say on the same line why, and what the owner can choose.
+- `REVIEW_PENDING`: built and checked, but the review is missing, outdated or left a LIMITED finding open. Say on the same line why, on which branch, and what the owner can choose.
 - `NEEDS_DECISION`: waiting for the owner.
 - `BLOCKED`: cannot continue, or a required check still fails or did not run; say why.
 

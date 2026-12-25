@@ -1,4 +1,7 @@
 [
+  { "version": "1.3.0", "date": "2026-12-26", "changelog": "bf5733ba0a0a",
+    "en": ["One command, install.sh doctor, shows whether everything a Codex review needs is there, and what to do for each missing part. It changes nothing.", "When Codex stops, for example because its usage limit is reached, the report can now name the reason.", "REVIEW_PENDING also names the branch, so a new chat can go on from that line."],
+    "vi": ["Một lệnh, install.sh doctor, cho biết đã đủ mọi thứ để Codex review chưa và cách xử lý từng phần còn thiếu. Lệnh này không thay đổi gì.", "Khi Codex dừng giữa chừng, chẳng hạn vì hết hạn mức sử dụng, báo cáo giờ có thể nêu đúng lý do.", "REVIEW_PENDING còn nêu nhánh đang làm, để một chat mới có thể làm tiếp từ dòng đó."] },
   { "version": "1.2.0", "date": "2026-12-25", "changelog": "0d8a0733e66c",
     "en": ["The levels of a finding have names that say what they mean: DANGER, BROKEN, LIMITED and MINOR instead of P0 to P3.", "The status DONE_WITH_OPEN_P2 is now called DONE_WITH_KNOWN_ISSUE.", "Rare cases are repaired in which a correct commit was refused, or a review that did not hold was counted as a repair round."],
     "vi": ["Các mức của một phát hiện giờ có tên nói rõ ý nghĩa: DANGER (nguy hiểm), BROKEN (hỏng), LIMITED (hạn chế) và MINOR (nhỏ), thay cho P0 đến P3.", "Trạng thái DONE_WITH_OPEN_P2 giờ có tên là DONE_WITH_KNOWN_ISSUE (xong, còn một lỗi đã biết).", "Sửa các trường hợp hiếm gặp: commit đúng nhưng bị từ chối, hoặc review không có hiệu lực mà vẫn bị tính là một vòng sửa."] },

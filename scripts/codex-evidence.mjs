@@ -440,6 +440,20 @@ function statusFor(verified, a, knownIssue) {
 
 // ---------------------------------------------------------------- where the answer came from
 
+// One short line of a foreign error message, without what could be a login or a personal address.
+// Everything after a word such as "cookie:" goes first, on all lines: a value can hold several parts and go on below, where it would look like a message.
+const PRIVATE = /((?:cookie|authorization|token|secret|passw(?:or)?d|api[-_ ]?key|session|credentials?)[\w-]*["']?\s*[:=]|\b(?:bearer|basic)\s|-----BEGIN)[^]*/i;
+function brief(text) {
+  const lines = String(text ?? "").slice(0, 20000).replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(PRIVATE, "$1 [redacted]")
+    .split(/[\r\n\x85\u2028\u2029]+/).map((l) => l.replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").trim()).filter((l) => l && !/^\(node:|^\(Use `/.test(l));
+  const line = (lines.find((l) => /^\w*error\b/i.test(l)) ?? lines[0] ?? "")
+    .replace(/(\w:\/\/)[^\s/@]*@/g, "$1").replace(/(https?:\/\/[^\s?#]+)[?#]\S*/gi, "$1")
+    .replace(/[^\s@<>"'(]+@[^\s@<>"')]+\.\w+/g, "[redacted]")
+    .replace(/\b(?:sk|gh[a-z]|github_pat|xox[a-z])[-_][^\s"',;]+/g, "[redacted]")
+    .replace(/[\w+=.-]{24,}/g, (w) => /\d/.test(w) && /[A-Za-z]/.test(w) ? "[redacted]" : w);
+  return line.length > 200 ? `${line.slice(0, 200)}...` : line;
+}
+
 function pluginJobs() {
   const base = path.join(os.homedir(), ".claude/plugins/cache/openai-codex/codex");
   let versions = [];
@@ -447,15 +461,21 @@ function pluginJobs() {
   if (!versions.length) fail("the Codex plugin was not found");
   versions.sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const companion = path.join(base, versions.at(-1), "scripts/codex-companion.mjs");
-  const run = (...args) => {
-    try { return JSON.parse(execFileSync(process.execPath, [companion, ...args, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 })); }
-    catch { return null; }
+  const run = (expected, ...args) => {
+    let out;
+    try { out = execFileSync(process.execPath, [companion, ...args, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }); }
+    catch (e) { const said = brief(e.stderr); return { error: `the plugin stopped with ${e.status === null || e.status === undefined ? e.signal ?? e.code : `exit code ${e.status}`}${said && `: ${said}`}` }; }
+    try { const value = JSON.parse(out); if (expected(value)) return { value }; } catch { /* named below */ }
+    return { error: "the plugin's output is not in the expected form" };
   };
-  const status = run("status", "--all") ?? fail("the plugin's job list could not be read");
-  const jobs = [...(status.running ?? []), status.latestFinished, ...(status.recent ?? [])].filter((j) => j?.id);
+  const { value: status, error } = run((v) => [v?.running, v?.recent].every((l) => Array.isArray(l) && l.every((j) => j && typeof j === "object")) && typeof (v.latestFinished ?? {}) === "object", "status", "--all");
+  if (error) fail(`the plugin's job list could not be read: ${error}`);
+  const jobs = [...status.running, status.latestFinished, ...status.recent].filter((j) => j?.id);
   return jobs.map((j) => {
-    const stored = ["queued", "running"].includes(j.status) ? null : run("result", j.id)?.storedJob;
-    return { ...j, ...(stored ?? {}), answer: stored?.result?.rawOutput ?? "" };
+    const result = ["queued", "running"].includes(j.status) ? {} : run((v) => v?.storedJob && typeof v.storedJob === "object" && !Array.isArray(v.storedJob) && ["string", "undefined"].includes(typeof v.storedJob.result?.rawOutput), "result", j.id), stored = result.value?.storedJob;
+    // The plugin keeps why a job failed as its error, or in the list in place of the job's summary, which the stored job still has.
+    const failure = j.status === "failed" ? brief(stored?.errorMessage ?? j.errorMessage ?? (stored?.summary && stored.summary !== j.summary ? j.summary : "")) : "";
+    return { ...j, ...(stored ?? {}), answer: stored?.result?.rawOutput ?? "", failure, unread: result.error ?? null };
   });
 }
 
@@ -485,12 +505,13 @@ function problemsWith(j, asked) { // what keeps a completed job from being evide
 const carries = (j, id) => j.answer.includes(id) || String(j.summary ?? "").includes(id);
 function fromPlugin(jobs, id, wantedJob, asked) {
   const mentions = jobs.filter((j) => wantedJob ? j.id === wantedJob : carries(j, id));
-  if (!mentions.length) return { reasons: [wantedJob ? `no record of job ${wantedJob}` : `no Codex job of this chat carries this request ID. Looked in ${process.cwd()}: run check in the folder the review was sent from. The plugin deletes its records when a chat closes`] };
+  const lost = jobs.filter((j) => j.unread);
+  if (!mentions.length) return { reasons: [...lost.map((j) => `the stored result of ${j.id} could not be read: ${j.unread}`), wantedJob ? `no record of job ${wantedJob}` : `no Codex job of this chat carries this request ID. Looked in ${process.cwd()}: run check in the folder the review was sent from. The plugin deletes its records when a chat closes`] };
   const done = mentions.filter((j) => j.status === "completed");
-  if (!done.length) return { job: mentions[0].id, reasons: [`the Codex job is ${mentions[0].status}, not completed`] };
+  if (!done.length) return { job: mentions[0].id, reasons: [`the Codex job is ${mentions[0].status}, not completed${mentions[0].failure && `. The plugin says: ${mentions[0].failure}`}`, ...mentions.filter((j) => j.unread).map((j) => `the stored result of ${j.id} could not be read: ${j.unread}`)] };
   if (done.length > 1) return { reasons: [`${done.length} jobs carry this request ID; name one with --job`] };
   const j = done[0];
-  return { job: j.id, thread: j.threadId ?? null, session: j.sessionId ?? null, read_only: j.write === false, started: j.startedAt ?? null, completed: j.completedAt ?? null, answer: j.answer, reasons: problemsWith(j, asked) };
+  return { job: j.id, thread: j.threadId ?? null, session: j.sessionId ?? null, read_only: j.write === false, started: j.startedAt ?? null, completed: j.completedAt ?? null, answer: j.answer, reasons: [...(j.unread ? [`the stored result could not be read: ${j.unread}`] : []), ...problemsWith(j, asked)] };
 }
 
 // ---------------------------------------------------------------- repair rounds

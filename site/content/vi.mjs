@@ -57,7 +57,7 @@ ${table(["Trạng thái", "Ý nghĩa", "Bạn cần làm gì"], [
   [status("ok", "DONE_SIMPLE"), "Việc ở chế độ Simple, các kiểm tra đã đạt", "Không cần làm gì"],
   [status("ok", "DONE"), "Mọi kiểm tra bắt buộc đã đạt, có review được xác minh cho đúng phiên bản này, và các phát hiện nghiêm trọng đã được giải quyết", "Không cần làm gì"],
   [status("part", "DONE_WITH_KNOWN_ISSUE"), "Như trên, nhưng còn để lại một lỗi có phạm vi hạn chế và được nêu rõ", "Quyết định có chấp nhận lỗi đó không"],
-  [status("wait", "REVIEW_PENDING"), "Đã viết và kiểm tra xong, nhưng thiếu review, review không xác minh được, review không bao phủ code cuối cùng, hoặc review còn để ngỏ một lỗi có phạm vi hạn chế. Dòng báo cáo nói rõ là trường hợp nào", "Chọn một trong các hướng Claude nêu ra, chẳng hạn cho kiểm tra thêm một lần"],
+  [status("wait", "REVIEW_PENDING"), "Đã viết và kiểm tra xong, nhưng thiếu review, review không xác minh được, review không bao phủ code cuối cùng, hoặc review còn để ngỏ một lỗi có phạm vi hạn chế. Dòng báo cáo nói rõ là trường hợp nào và việc đang nằm ở nhánh nào", "Chọn một trong các hướng Claude nêu ra, chẳng hạn cho kiểm tra thêm một lần"],
   [status("ask", "NEEDS_DECISION"), "Đang chờ một quyết định mà chỉ bạn đưa ra được", "Trả lời câu hỏi"],
   [status("stop", "BLOCKED"), "Claude không thể tiếp tục, hoặc một kiểm tra bắt buộc bị lỗi hay chưa chạy", "Chạy lệnh Claude nêu ra, hoặc gỡ vướng mắc"],
 ])}
@@ -135,7 +135,7 @@ ${cards("points", [
 <ol class="route down">
 <li><h3>Bạn cần có</h3>
 <ul>
-<li>Claude Code, Node và Git, trên macOS hoặc Linux</li>
+<li>Claude Code, Node từ 18.18 và Git, trên macOS hoặc Linux</li>
 <li>Plugin Codex chính thức, với Codex đã đăng nhập. Trong Claude Code:</li>
 </ul>
 ${code("/plugin marketplace add openai/codex-plugin-cc\n/plugin install codex@openai-codex\n/reload-plugins\n/codex:setup")}</li>
@@ -146,7 +146,8 @@ ${code(`git clone ${REPO}.git\ncd dev-harness\nsh scripts/install.sh install`)}
 <li><h3>Cho Codex chạy ngoài sandbox, nếu bạn bật sandbox</h3>
 <p>Khi sandbox của Claude Code đang bật, Codex không khởi động được, nên việc cần review sẽ kết thúc ở <code>REVIEW_PENDING</code>, còn việc Critical sẽ dừng trước phần rủi ro với trạng thái <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>. Bạn có thể cho phép theo từng dự án bằng cách gộp đoạn này vào <code>.claude/settings.local.json</code>:</p>
 ${code('{\n  "sandbox": {\n    "excludedCommands": ["node *codex-companion.mjs* task *"]\n  }\n}')}
-<p>Lệnh khớp mẫu này sẽ chạy với toàn bộ quyền của bạn. Hãy ${link(`${REPO}/blob/main/docs/sandbox-compatibility.md`, "đọc kỹ điều bạn chấp nhận (tiếng Anh)")} trước khi thêm.</p></li>
+<p>Lệnh khớp mẫu này sẽ chạy với toàn bộ quyền của bạn. Hãy ${link(`${REPO}/blob/main/docs/sandbox-compatibility.md`, "đọc kỹ điều bạn chấp nhận (tiếng Anh)")} trước khi thêm.</p>
+<p><strong>Đã đủ mọi thứ chưa?</strong> Chạy <code>sh ~/.dev-harness/scripts/install.sh doctor</code> trong thư mục dự án của bạn, trong Terminal. Lệnh này tìm plugin Codex, trạng thái đăng nhập, dòng cấu hình sandbox và các quy tắc khác có thể xung đột, chỉ cách xử lý từng phần còn thiếu, và không thay đổi gì.</p></li>
 <li><h3>Đưa ra yêu cầu</h3>
 <p>Mở một chat mới, hoặc gõ <code>/compact</code> trong chat đang mở để nạp quy tắc, rồi viết điều bạn muốn:</p>
 ${table(["Bạn viết", "Điều sẽ diễn ra"], [
@@ -167,6 +168,7 @@ ${code("! sh ~/.dev-harness/scripts/install.sh update")}
 <h3>Các lệnh thường dùng</h3>
 ${table(["Mục đích", "Lệnh"], [
   ["Kiểm tra bản cài đặt", "<code>sh ~/.dev-harness/scripts/install.sh verify</code>"],
+  ["Xem còn thiếu gì để review được", "<code>sh ~/.dev-harness/scripts/install.sh doctor</code>"],
   ["Cập nhật lên bản mới nhất", "<code>sh ~/.dev-harness/scripts/install.sh update</code>"],
   ["Tắt nhưng giữ lại gói", "<code>sh ~/.dev-harness/scripts/install.sh disable</code>"],
   ["Xem các trạng thái đã lưu", "<code>sh ~/.dev-harness/scripts/install.sh backups</code>"],
@@ -192,7 +194,7 @@ ${faq([
   ["Nó có chạy với editor và ngôn ngữ tôi dùng không?", "Có. Nó hoạt động trong mọi phiên Claude Code, bất kể terminal, editor hay ngôn ngữ lập trình."],
   ["Tắt cho riêng một dự án được không?", `Được. Thêm <code>{ "claudeMdExcludes": ["/Users/YOU/.claude/rules/dev-harness.md"] }</code> vào <code>.claude/settings.local.json</code> của dự án đó.`],
   ["Tôi có thể sửa quy tắc không?", "Có. Khi cập nhật, file bạn đã sửa sẽ bị thay, nhưng được sao lưu trước và có thông báo. Với quy tắc riêng của dự án, hãy dùng CLAUDE.md của dự án, nơi bản cập nhật không bao giờ đụng tới."],
-  ["Vì sao báo REVIEW_PENDING khi mọi kiểm tra đã đạt?", "Vì phần review chưa ngã ngũ. Có thể Codex không khởi động được, câu trả lời của Codex không qua được bước kiểm tra bằng chứng, code đã đổi sau khi review, hoặc lần review cuối còn để ngỏ một lỗi có phạm vi hạn chế. Claude nói rõ là trường hợp nào và nêu các lựa chọn của bạn ngay trên dòng đó. Giới hạn là hai vòng sửa, cộng một lần kiểm tra cuối nếu chỉ còn lỗi có phạm vi hạn chế. Không có giới hạn, hai mô hình AI có thể sửa lẫn nhau mãi và bạn là người trả chi phí."],
+  ["Vì sao báo REVIEW_PENDING khi mọi kiểm tra đã đạt?", "Vì phần review chưa ngã ngũ. Có thể Codex không khởi động được, câu trả lời của Codex không qua được bước kiểm tra bằng chứng, code đã đổi sau khi review, hoặc lần review cuối còn để ngỏ một lỗi có phạm vi hạn chế. Claude nói rõ là trường hợp nào và nêu nhánh đang làm cùng các lựa chọn của bạn ngay trên dòng đó. Nếu lý do là Codex không khởi động được, lệnh <code>install.sh doctor</code> cho biết còn thiếu gì. Giới hạn là hai vòng sửa, cộng một lần kiểm tra cuối nếu chỉ còn lỗi có phạm vi hạn chế. Không có giới hạn, hai mô hình AI có thể sửa lẫn nhau mãi và bạn là người trả chi phí."],
   ["Vì sao báo BLOCKED khi code có vẻ đã xong?", "Thường là do một kiểm tra bắt buộc không chạy được, hay gặp nhất là test trình duyệt cần mở cổng cục bộ. Claude sẽ nêu đúng lệnh cần chạy. Bạn tự chạy lệnh đó, rồi Claude làm tiếp từ kết quả."],
 ])}
 </section>`,

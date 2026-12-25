@@ -1,4 +1,4 @@
-# DevHarness 1.2.0
+# DevHarness 1.3.0
 
 **Claude Code does the work. Codex checks it. You decide what matters.**
 
@@ -27,7 +27,7 @@ These are instructions, not enforcement. Keep your permission rules, the sandbox
 
 ## Install
 
-Needs Claude Code, Node, Git, and the official Codex plugin (`codex@openai-codex`) with Codex signed in. In Terminal:
+Needs Claude Code, Node 18.18 or later, Git, and the official Codex plugin (`codex@openai-codex`) with Codex signed in. In Terminal:
 
     git clone https://github.com/hoanghadu/dev-harness.git
     cd dev-harness
@@ -42,6 +42,7 @@ Then open a new chat and ask for what you want.
 | Goal | Command |
 |---|---|
 | Is it installed correctly? | `sh ~/.dev-harness/scripts/install.sh verify` |
+| Is everything there that a review needs? | `sh ~/.dev-harness/scripts/install.sh doctor`, in your project |
 | Update | `sh ~/.dev-harness/scripts/install.sh update` |
 | Turn it off | `sh ~/.dev-harness/scripts/install.sh disable` |
 | Turn it on again | `sh ~/.dev-harness/scripts/install.sh install` |

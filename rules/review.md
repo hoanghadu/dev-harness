@@ -58,10 +58,11 @@ The owner has to be able to decide from the last line alone. In plain words, it 
 - why, in the words of `check` made plain: its `reasons` if the review did not verify, otherwise its `held_back_by`, with the open finding if there is one. If there was nothing to check, name the error
 - whether the repair limit is reached (`repairs_left`)
 - what was reviewed, and no more than `check` confirmed. Only if Codex never started has nobody else read the change. If it started but no review verified, say that the review does not count and that it is unknown what Codex read
+- on which branch the work is, so that a new chat can go on from this line. In another folder than the usual one, name that as well. Without a branch (detached HEAD), name the folder and the commit
 - what the owner can choose, your recommendation first: allow one more check, restore access to Codex, accept the change as it is, or whatever fits the reason.
 
-For example: "`Standard: REVIEW_PENDING (DevHarness X.Y.Z)`: Codex could not start (EPERM in the sandbox), so nobody else has read the change. The repair limit is not reached. Add the sandbox exception and I will ask again (recommended), or accept it without a review."
+For example: "`Standard: REVIEW_PENDING (DevHarness X.Y.Z)`: Codex could not start (EPERM in the sandbox), so nobody else has read the change on branch `user-filter`. The repair limit is not reached. Add the sandbox exception and I will ask again (recommended), or accept it without a review."
 
 ## Coming back to REVIEW_PENDING
 
-Review the current code. Do not rebuild work that is already finished.
+Go to the branch, or the folder and commit, that the last line named and review the current code there. Do not rebuild work that is already finished.

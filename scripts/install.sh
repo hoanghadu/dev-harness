@@ -1,7 +1,8 @@
 #!/bin/sh
 # DevHarness installer. Usage:
-#   install.sh install | update | verify [release-id] | disable | remove | restore BACKUP | backups
+#   install.sh install | update | verify [release-id] | doctor | disable | remove | restore BACKUP | backups
 #
+# doctor looks at everything a review needs, and writes nothing.
 # Only update uses the network: it downloads the newest published release and runs its install.
 # It manages only the files in $FILES below $HOME/.dev-harness, and the active rule
 # $HOME/.claude/rules/dev-harness.md. Every change first saves a verified backup in
@@ -166,7 +167,8 @@ do_install() {
   for e in $edited; do say "You had edited $e. Your version is saved in $bdir/files/$e"; done
   say "Installed version $version, $changed file(s) changed. Release id $(sum "$home/$PKG/SHA256SUMS")"
   [ "$changed" -eq 0 ] || { say "Backup: $id"
-    say "New chats use it. An open chat keeps its old copy until you type /compact, or Claude reads ~/$RULE again."; }
+    say "New chats use it. An open chat keeps its old copy until you type /compact, or Claude reads ~/$RULE again."
+    say "To see whether Codex can review here, run in your project: sh ~/$PKG/scripts/install.sh doctor"; }
 }
 
 # ---- update: nothing downloaded is run before all of it matches the release id in the published release
@@ -228,6 +230,95 @@ do_verify() {
   got=$(sum "$home/$PKG/SHA256SUMS")
   if [ -n "${1:-}" ] && [ "$1" != "$got" ]; then say "Intact, but this is release $got, not $1" >&2; exit 1; fi
   say "Verified version $(cat "$home/$PKG/VERSION"), active rule matches. Release id $got"
+}
+
+# ---- doctor: OK, FIX with what to do, or CHECK for what only you or a chat can tell. Prints names of files, never their contents.
+line() { printf '%-6s %s\n' "$1" "$2"; [ "$1" != FIX ] || bad=1; }
+exceptions() { # settings files -> "file<TAB>finding" for each one that matters
+  node -e 'const fs = require("fs");
+for (const f of process.argv.slice(1)) {
+  let s; try { s = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { if (e.code !== "ENOENT" && e.code !== "ENOTDIR") console.log(f + "\tunreadable"); continue; }
+  const list = s && s.sandbox && s.sandbox.excludedCommands;
+  if (Array.isArray(list) && list.some((c) => String(c).includes("codex-companion.mjs"))) console.log(f + "\tlisted");
+}' -- "$@" 2>/dev/null
+}
+mentions() { # files and folders -> the rules in them that mention a workflow; fails if one could not be read. Links are not followed.
+  find "$@" -name '*.md' -type f -exec sh -c 'e=0; for f; do grep -li workflow "$f" || [ $? -eq 1 ] || e=3; done; exit $e' sh {} + 2>/dev/null
+}
+reach() { # folder, path below it -> 0 if it can be read, 1 if there is none, 2 if a part of it is a link, 3 if a part of it is closed or neither file nor folder. $at is that part
+  at=$1; rest=$2/
+  while [ -n "$rest" ]; do
+    [ -d "$at" ] || return 1
+    [ -x "$at" ] || return 3
+    at="$at/${rest%%/*}"; rest=${rest#*/}
+    [ ! -L "$at" ] || return 2
+    [ -e "$at" ] || return 1
+  done
+  { [ -f "$at" ] || [ -d "$at" ]; } && [ -r "$at" ] || return 3 # opening a pipe would wait for ever
+}
+pick() { # folder, path -> succeeds if the path can be read, otherwise notes a link in $links or a closed part in $closed
+  why=0; reach "$1" "$2" || why=$?
+  case $why in 2) links="$links$at$nl" ;; 3) closed="$closed$at$nl" ;; esac
+  [ $why -eq 0 ]
+}
+indent() { sed '/^$/d' | sort -u | sed 's/^/       /'; }
+do_doctor() {
+  bad=0; here=$(pwd -P); top=$here; docs="$home/$PKG/docs"; links=; closed=; nl='
+'
+  if out=$( (do_verify "") 2>&1 ); then line OK "DevHarness: $out"
+  else line FIX "DevHarness is not installed completely, or is switched off. Run the install command again, or see rollback.md in the docs folder:"
+    say "$out" | sed -E 's/^( *(malformed checksum line|unsafe path in manifest|unexpected entry|duplicate entry)):.*/\1 in SHA256SUMS/'; fi # not what the line holds
+  node=0; v=$(node --version 2>/dev/null) || v=
+  major=${v#v}; major=${major%%.*}; minor=${v#*.}; minor=${minor%%.*}
+  case $major:$minor in
+    :*|*:|*[!0-9:]*) line FIX "Node does not start. Install it from https://nodejs.org" ;;
+    *) if [ "$major" -gt 18 ] || { [ "$major" -eq 18 ] && [ "$minor" -ge 18 ]; }; then line OK "Node: $v"; node=1
+      else line FIX "Node $v is too old. The review needs 18.18 or later: https://nodejs.org"; fi ;;
+  esac
+  if v=$(git --version 2>/dev/null); then
+    line OK "Git: $v"
+    if v=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$v" ]; then top=$v; line OK "Project: $top"
+    else line CHECK "Project: $here is not in a Git worktree that Git can read. Run this in the project you work on. For a review, a folder without Git needs git init, or Claude can commit a copy of it in a temporary repository"; fi
+  else line FIX "Git does not start. Install it from https://git-scm.com"; fi
+  v=; for p in "$home"/.claude/plugins/cache/openai-codex/codex/*/scripts/codex-companion.mjs; do
+    [ ! -f "$p" ] || { p=${p%/scripts/*}; v="$v ${p##*/}"; }
+  done
+  if [ -n "$v" ]; then line OK "Codex plugin: found$v"
+  else line FIX "The Codex plugin is missing. In a Claude chat: /plugin marketplace add openai/codex-plugin-cc, then /plugin install codex@openai-codex"; fi
+  if ! command -v codex >/dev/null 2>&1; then line FIX "The codex command is missing. Install it: npm install -g @openai/codex"
+  elif out=$(codex login status 2>&1 </dev/null); then line OK "Codex: signed in"
+  else case $out in
+    *[Nn]"ot logged in"*) line FIX "Codex is not signed in. Run: codex login" ;;
+    *) line CHECK "Codex did not say whether you are signed in. Run codex login status in Terminal: inside Claude's sandbox it fails even if you are" ;;
+  esac; fi
+  if [ $node -eq 1 ]; then
+    set --
+    for p in "$home" "$top" "$here"; do for f in settings.json settings.local.json; do
+      ! pick "$p" ".claude/$f" || set -- "$@" "$at"
+    done; done
+    found=; [ $# -eq 0 ] || found=$(exceptions "$@") || found=
+    listed=$(say "$found" | sed -n 's/	listed$//p'); unread=$(say "$found" | sed -n 's/	unreadable$//p')
+    [ -z "$unread" ] || { line CHECK "These settings could not be read:"; say "$unread" | indent; }
+    if [ -n "$listed" ]; then line CHECK "Sandbox: an exception for Codex is listed. Only a real review shows whether it works, see the test in $docs/sandbox-compatibility.md. Listed in:"; say "$listed" | indent
+    else line CHECK "Sandbox: no exception for Codex is listed in the settings that could be read for $top. If Claude's sandbox is on there, Codex cannot start. See $docs/sandbox-compatibility.md"; fi
+  fi
+  set -- # an empty list would make find look through the present folder
+  for p in "$home" "$top" "$here"; do for f in .claude/rules .claude/CLAUDE.md CLAUDE.md CLAUDE.local.md; do
+    { [ "$p" = "$home" ] && [ "${f#.claude}" = "$f" ]; } || ! pick "$p" "$f" || set -- "$@" "$at"
+  done; done
+  found=; partly=0
+  if [ $# -gt 0 ]; then
+    found=$(mentions "$@") || partly=1
+    more=$(find "$@" \( -type l -o -name '*.md' ! -type f ! -type d \) 2>/dev/null) || partly=1
+    links="$links$more"; found=$(say "$found" | grep -vxF "$home/$RULE") || found=
+  fi
+  if [ -n "$found" ]; then line CHECK "Other rules: these mention a workflow. If one describes a whole build, review or shipping loop, it can compete with DevHarness:"; say "$found" | indent; fi
+  if [ -n "$links" ]; then line CHECK "Not looked at, because these are links or no ordinary files. Look at the settings and rules behind them yourself:"; say "$links" | indent; fi
+  if [ -n "$closed" ]; then line CHECK "Not looked at, because these cannot be read or are no ordinary files:"; say "$closed" | indent; fi
+  if [ $partly -eq 1 ]; then line CHECK "Other rules: not all of them could be read, so this list can be incomplete"
+  elif [ -z "$found$links$closed" ]; then line OK "Other rules: none in the usual places mentions a workflow"; fi
+  [ $bad -eq 0 ] || { say "Do what the FIX lines say, then run this again."; return 1; }
+  say "Nothing has to be fixed. CHECK marks what this command cannot decide."
 }
 
 do_disable() {
@@ -300,6 +391,7 @@ do_restore() {
 main() {
   src=$(cd "$(dirname "$0")/.." && pwd -P); self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
   home=$(cd "${HOME:?}" && pwd -P); [ "$home" != / ] || die "HOME must not be /"
+  [ "${1:-}" != doctor ] || { do_doctor; exit; } # before anything is written
   tab=$(printf '\t'); tmp=; id=; bdir=; changed=0
   work=$(mktemp -d "${TMPDIR:-/tmp}/dhp.XXXXXX"); plan="$work/plan"; : > "$plan"
   trap '[ -z "$tmp" ] || rm -f "$tmp"; rm -f "$plan" "$plan.rec" "$work/release" "$work/head"; rm -rf "${work:?}/new"; rmdir "$work" 2>/dev/null || true' EXIT
@@ -312,7 +404,7 @@ main() {
     remove) do_remove ;;
     restore) do_restore "${2:-}" ;;
     backups) ls -1 "$home/$STORE" 2>/dev/null || say "No backups yet." ;;
-    *) say "Usage: sh $0 install | update | verify [release-id] | disable | remove | restore BACKUP | backups" >&2; exit 2 ;;
+    *) say "Usage: sh $0 install | update | verify [release-id] | doctor | disable | remove | restore BACKUP | backups" >&2; exit 2 ;;
   esac
 }
 main "$@"; exit

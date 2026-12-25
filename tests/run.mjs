@@ -377,11 +377,80 @@ test("F02", "does not follow links out of the worktree or run filters", (d) => {
   write(`${r}/a.js`, "z\n"); state(r); ok(!fs.existsSync(`${d}/ran`), "a filter ran");
 });
 
+// ------------------------------------------------------------------ doctor
+
+function clinic(dir, codex = "exit 0") { // an installation with a plugin and a codex command, and no other tools than those of the system
+  const h = installed(dir), bin = path.join(dir, "tools"), project = path.join(dir, "my project"); fs.mkdirSync(project); git(project, "init", "-q"); fs.mkdirSync(bin);
+  fs.symlinkSync(process.execPath, `${bin}/node`); if (codex) { write(`${bin}/codex`, `#!/bin/sh\n${codex}\n`); fs.chmodSync(`${bin}/codex`, 0o755); }
+  write(`${h}/.claude/plugins/cache/openai-codex/codex/1.0.6/scripts/codex-companion.mjs`, "");
+  return { h, bin, project, look: (env = {}, cwd = project) => run("sh", [`${h}/${PKG}/scripts/install.sh`, "doctor"], { cwd, env: { HOME: h, PATH: `${bin}:/usr/bin:/bin`, ...env } }) };
+}
+test("D01", "a complete setup passes, and nothing is written", (d) => {
+  const c = clinic(d), before = tree(d), r = c.look(); exit(r, 0); same(tree(d), before, "files");
+  for (const t of ["OK     DevHarness: Verified version", "OK     Node: v", "OK     Git: ", "OK     Project: ", "OK     Codex plugin: found 1.0.6", "OK     Codex: signed in", "CHECK  Sandbox: no exception", "OK     Other rules: none", "Nothing has to be fixed"]) has(r, t);
+  exit(c.look({ TMPDIR: `${d}/missing` }), 0);
+});
+test("D01", "each missing part is named with what to do", (d) => {
+  const c = clinic(d, null), r = c.look(); exit(r, 1); has(r, "FIX    The codex command is missing"); has(r, "Do what the FIX lines say");
+  fs.rmSync(`${c.h}/.claude/plugins`, { recursive: true }); has(c.look(), "FIX    The Codex plugin is missing");
+  exit(installer(c.h, ["disable"]), 0); const off = c.look(); exit(off, 1); has(off, "FIX    DevHarness is not installed"); has(off, "the policy is off");
+  fs.rmSync(`${c.bin}/node`); write(`${c.bin}/node`, "#!/bin/sh\nexit 1\n"); fs.chmodSync(`${c.bin}/node`, 0o755); has(c.look(), "FIX    Node does not start");
+});
+test("D01", "Node has to be new enough for the review", (d) => {
+  const c = clinic(d), says = (v) => { fs.rmSync(`${c.bin}/node`, { force: true }); write(`${c.bin}/node`, `#!/bin/sh\n[ "$1" = --version ] && echo ${v}\n`); fs.chmodSync(`${c.bin}/node`, 0o755); return c.look(); };
+  for (const v of ["v14.21.3", "v16.20.2", "v18.17.1"]) { const r = says(v); exit(r, 1); has(r, `FIX    Node ${v} is too old`); }
+  for (const v of ["v18.18.0", "v20.0.0", "v100.1.0"]) { const r = says(v); exit(r, 0); has(r, `OK     Node: ${v}`); } has(says("odd"), "FIX    Node does not start");
+});
+test("D01", "a folder outside Git is pointed out, and a subfolder counts as its project", (d) => {
+  const c = clinic(d), plain = `${d}/plain`, sub = `${c.project}/a/b`; fs.mkdirSync(plain); fs.mkdirSync(sub, { recursive: true });
+  const r = c.look({}, plain); exit(r, 0); has(r, "CHECK  Project: "); has(r, "not in a Git worktree"); has(r, "git init, or Claude can commit a copy");
+  write(`${c.project}/.claude/settings.local.json`, JSON.stringify({ sandbox: { excludedCommands: ["node *codex-companion.mjs* task *"] } })); write(`${sub}/CLAUDE.md`, "workflow\n");
+  const s = c.look({}, sub); has(s, "OK     Project: "); has(s, "an exception for Codex is listed"); has(s, "a/b/CLAUDE.md");
+});
+test("D01", "links among the rules are named and not followed, and rules that cannot be read are not passed over", (d) => {
+  const c = clinic(d), rules = `${c.h}/.claude/rules`; write(`${d}/away/deep.md`, "workflow\n"); fs.symlinkSync(`${d}/away`, `${rules}/folder`); fs.symlinkSync(`${d}/away/deep.md`, `${rules}/external.md`);
+  let r = c.look(); exit(r, 0); has(r, "these are links"); has(r, "rules/folder"); has(r, "rules/external.md"); ok(!r.all.includes("deep.md") && !r.all.includes("mention a workflow") && !r.all.includes("OK     Other rules"), r.all);
+  if (process.getuid?.() === 0) throw new Skip("root ignores file modes");
+  for (const n of ["folder", "external.md"]) fs.unlinkSync(`${rules}/${n}`); write(`${rules}/shut/x.md`, "workflow\n");
+  for (const f of [`${rules}/shut`, `${rules}/shut/x.md`]) { fs.chmodSync(f, 0); try { r = c.look(); } finally { fs.chmodSync(f, 0o755); } exit(r, 0); ok(/not all of them could be read|because these cannot be read/.test(r.all), r.all); ok(!r.all.includes("OK     Other rules"), r.all); }
+});
+test("D01", "a linked or closed part of a path is named, and nothing behind it is read", (d) => {
+  const c = clinic(d), away = `${d}/away`; write(`${away}/rules/deep.md`, "workflow\n"); write(`${away}/CLAUDE.md`, "workflow\n"); write(`${away}/settings.json`, JSON.stringify({ sandbox: { excludedCommands: ["node *codex-companion.mjs* task *"] } }));
+  const unseen = (r) => { exit(r, 0); has(r, "no exception for Codex"); ok(!/deep\.md|mention a workflow|OK     Other rules/.test(r.all), r.all); };
+  fs.symlinkSync(away, `${c.project}/.claude`); let r = c.look(); unseen(r); has(r, "these are links"); has(r, "my project/.claude\n"); fs.unlinkSync(`${c.project}/.claude`);
+  fs.mkdirSync(`${c.project}/.claude`); fs.symlinkSync(`${away}/settings.json`, `${c.project}/.claude/settings.json`); r = c.look(); unseen(r); has(r, "my project/.claude/settings.json\n"); fs.unlinkSync(`${c.project}/.claude/settings.json`);
+  if (process.getuid?.() === 0) throw new Skip("root ignores file modes");
+  write(`${c.project}/.claude/rules/deep.md`, "workflow\n"); fs.chmodSync(`${c.project}/.claude`, 0); try { r = c.look(); } finally { fs.chmodSync(`${c.project}/.claude`, 0o755); } unseen(r); has(r, "because these cannot be read"); has(r, "my project/.claude\n");
+});
+test("D01", "a pipe in place of a file does not make it wait, and a damaged manifest is not quoted", (d) => {
+  const c = clinic(d), pipes = [`${c.project}/.claude/settings.json`, `${c.project}/CLAUDE.md`, `${c.h}/.claude/rules/x.md`]; fs.mkdirSync(`${c.project}/.claude`); for (const p of pipes) same(run("mkfifo", [p]).code, 0, "mkfifo");
+  const r = spawnSync("sh", [`${c.h}/${PKG}/scripts/install.sh`, "doctor"], { cwd: c.project, encoding: "utf8", timeout: 20000, env: { HOME: c.h, PATH: `${c.bin}:/usr/bin:/bin` } });
+  same(r.status, 0, `exit code, null if it waited (output: ${r.stdout}${r.stderr})`); for (const t of ["because these cannot be read", "my project/.claude/settings.json\n", "my project/CLAUDE.md\n"]) has({ all: r.stdout }, t);
+  for (const p of pipes.slice(0, 2)) fs.unlinkSync(p); const one = c.look(); has(one, "these are links or no ordinary files"); has(one, "rules/x.md\n"); ok(!one.all.includes("OK     Other rules"), one.all); fs.unlinkSync(pipes[2]);
+  for (const bad of ["private-detail", `${"0".repeat(64)}  ../private-detail`, `${"0".repeat(64)}  private-detail`]) { const f = manifest(`${c.h}/${PKG}`), old = read(f); fs.appendFileSync(f, `${bad}\n`); const x = c.look(); fs.writeFileSync(f, old); exit(x, 1); has(x, "in SHA256SUMS"); ok(!x.all.includes("private-detail"), x.all); }
+});
+test("D01", "a login that is missing is told apart from one that cannot be seen, and its output is not shown", (d) => {
+  const c = clinic(d, "echo 'Not logged in' >&2; exit 1"), r = c.look(); exit(r, 1); has(r, "FIX    Codex is not signed in");
+  write(`${c.bin}/codex`, "#!/bin/sh\necho 'EPERM private-detail'; exit 1\n"); const x = c.look(); exit(x, 0); has(x, "CHECK  Codex did not say"); ok(!x.all.includes("private-detail"), "shown");
+  write(`${c.bin}/codex`, "#!/bin/sh\necho 'Logged in using private-detail'\n"); ok(!c.look().all.includes("private-detail"), "shown");
+});
+test("D01", "only an exception from the sandbox counts, settings are never shown, and a damaged file is named", (d) => {
+  const c = clinic(d), f = `${c.project}/.claude/settings.local.json`, line = "node *codex-companion.mjs* task *", set = (v) => write(f, typeof v === "string" ? v : JSON.stringify(v));
+  set({ env: { KEY: "private-detail" }, permissions: { allow: [`Bash(${line})`] } }); let r = c.look(); has(r, "no exception for Codex"); ok(!r.all.includes("private-detail"), "shown");
+  set({ env: { KEY: "private-detail" }, sandbox: { excludedCommands: ["ls", line] } }); r = c.look(); exit(r, 0); has(r, "CHECK  Sandbox: an exception for Codex is listed"); has(r, "my project/.claude/settings.local.json"); ok(!r.all.includes("private-detail"), "shown");
+  set("{ private-detail"); r = c.look(); exit(r, 0); has(r, "could not be read:"); ok(!r.all.includes("private-detail"), "shown");
+  for (const v of ["null", "[]", '{"sandbox":{"excludedCommands":"x"}}']) { set(v); r = c.look(); exit(r, 0); has(r, "no exception"); ok(!r.all.includes("could not be read"), v); }
+});
+test("D01", "other rules that mention a workflow are named, ours is not", (d) => {
+  const c = clinic(d); write(`${c.h}/.claude/rules/sub/other.md`, "My Workflow\n"); write(`${c.h}/.claude/rules/calm.md`, "tabs\n"); write(`${c.project}/CLAUDE.md`, "a workflow\n");
+  const r = c.look(); exit(r, 0); has(r, "CHECK  Other rules"); has(r, "rules/sub/other.md"); has(r, "my project/CLAUDE.md"); ok(!r.all.includes("calm.md") && !r.all.includes("rules/dev-harness.md"), r.all);
+});
+
 // ------------------------------------------------------------------ review evidence (synthetic plugin records)
 
 const FAKE = `import fs from "node:fs"; const [cmd, id] = process.argv.slice(2), jobs = JSON.parse(fs.readFileSync(process.env.HOME + "/jobs.json"));
-const strip = ({ answer, ...j }) => j;
-if (cmd === "status") console.log(JSON.stringify({ running: jobs.filter((j) => j.status === "running").map(strip), latestFinished: null, recent: jobs.filter((j) => j.status !== "running").map(strip) }));
+const strip = ({ answer, listed, ...j }) => j, short = (j) => ({ ...strip(j), ...j.listed });
+if (cmd === "status") console.log(JSON.stringify({ running: jobs.filter((j) => j.status === "running").map(short), latestFinished: null, recent: jobs.filter((j) => j.status !== "running").map(short) }));
 else { const j = jobs.find((x) => x.id === id); if (!j) process.exit(1); console.log(JSON.stringify({ job: strip(j), storedJob: { ...strip(j), result: { rawOutput: j.answer } } })); }`;
 const later = (ms) => new Date(Date.now() + ms).toISOString();
 function review(dir, purpose = "code", setup = () => {}, scope = [], env = {}) { // setup prepares the repository; new.js is always part of the change
@@ -429,8 +498,8 @@ test("F18", "the rule names what raises the mode and what DONE needs", () => {
 });
 test("F18", "the repair limit allows one last check, and REVIEW_PENDING has to say why", () => {
   const rule = read(`${PACKAGE}/rules/development.md`), guide = read(`${PACKAGE}/rules/review.md`), pending = rule.split("\n").find((l) => l.startsWith("- `REVIEW_PENDING`:"));
-  ok(/At most two repair rounds, plus one last if the worst finding left is LIMITED\./.test(rule), "the limit in the rule"); ok(/missing, outdated or left a LIMITED finding open\. Say on the same line why, and what the owner can choose/.test(pending), "the reason");
-  ok(/a LIMITED finding but no DANGER or BROKEN one, fix it and ask for one last check/.test(guide) && /If a LIMITED finding is open after the last round, stop/.test(guide), "the limit in the guide"); ok(/## Reporting REVIEW_PENDING\n[^#]*`held_back_by`[^#]*\n- whether the repair limit is reached \(`repairs_left`\)[^#]*no more than `check` confirmed\. Only if Codex never started has nobody else read the change/.test(guide), "the guide for the reason");
+  ok(/At most two repair rounds, plus one last if the worst finding left is LIMITED\./.test(rule), "the limit in the rule"); ok(/missing, outdated or left a LIMITED finding open\. Say on the same line why, on which branch, and what the owner can choose/.test(pending), "the reason");
+  ok(/a LIMITED finding but no DANGER or BROKEN one, fix it and ask for one last check/.test(guide) && /If a LIMITED finding is open after the last round, stop/.test(guide), "the limit in the guide"); ok(/## Reporting REVIEW_PENDING\n[^#]*`held_back_by`[^#]*\n- whether the repair limit is reached \(`repairs_left`\)[^#]*no more than `check` confirmed\. Only if Codex never started has nobody else read the change[^#]*\n- on which branch the work is[^\n]*detached HEAD\), name the folder and the commit/.test(guide), "the guide for the reason");
 });
 test("F04", "wrong request ID", (d) => { const v = review(d); rejected(v.check([v.job()], { request: v.id.replace(/.{8}$/, "00000000") }), "no Codex job"); });
 test("F04", "invented request ID", (d) => { const v = review(d); rejected(v.check([v.job()], { request: "review-1" }), "not a request ID"); });
@@ -474,6 +543,42 @@ test("F04", "an unrelated successful job", (d) => { const v = review(d); rejecte
 test("F04", "records gone after the chat closed, or plugin missing", (d) => {
   const v = review(d); rejected(v.check([]), "deletes its records");
   fs.rmSync(`${v.h}/.claude`, { recursive: true }); const x = v.check([]); exit(x, 1); has(x, "plugin was not found");
+});
+test("F04", "a job that failed says why, wherever the plugin kept the reason", (d) => {
+  const v = review(d), summary = `Review request ${v.id}.`, failed = (extra) => v.check([v.job({ status: "failed", answer: "", summary, ...extra })]);
+  rejected(failed({ errorMessage: "You have hit your usage limit.\nmore" }), "is failed, not completed. The plugin says: You have hit your usage limit.");
+  rejected(failed({ listed: { summary: "Usage limit reached" } }), "The plugin says: Usage limit reached"); // the list then lacks the request ID
+  same(failed().json.reasons.join(), "the Codex job is failed, not completed", "without a reason");
+});
+test("F04", "a plugin that fails or answers with something else is told apart, and its message is shortened and redacted", (d) => {
+  const v = review(d), fake = (body) => write(`${v.h}/.claude/plugins/cache/openai-codex/codex/1.0.6/scripts/codex-companion.mjs`, body);
+  const stops = (body, ...texts) => { fake(body); const x = v.check([v.job()]); exit(x, 1); same(x.out, "", "a result without records"); for (const t of texts) has(x, t); return x.all; };
+  stops("process.exit(3)", "could not be read: the plugin stopped with exit code 3\n"); stops("console.log('no json')", "not in the expected form"); stops("console.log('null')", "not in the expected form");
+  for (const v of ["[]", "{}", '{"running":{},"recent":[]}', '{"running":[],"recent":[null]}']) stops(`console.log(${JSON.stringify(v)})`, "not in the expected form");
+  stops("process.kill(process.pid, 'SIGKILL')", "stopped with SIGKILL"); stops("throw new TypeError('broken here')", "TypeError: broken here");
+  const secret = "aB3".repeat(12), text = `Error: \x1b[31mlogin\x1b[0m sk-ab12 https://me:pw@host.example/p?t=${secret} a.user@mail.example ${secret} EPERM /home/x/.codex/state ${"long ".repeat(100)}`;
+  const said = stops(`console.error("(node:1) Warning: old\\n" + ${JSON.stringify(text)}); process.exitCode = 1`, "exit code 1: Error: login", "https://host.example/p", "EPERM /home/x/.codex/state");
+  for (const s of ["aB3", "sk-ab12", "me:pw", "a.user", "\x1b", "(node:1)"]) ok(!said.includes(s), `${s} was printed: ${said}`); ok(said.length < 400, "too long");
+  for (const name of ["Cookie: ", "set-cookie=", '"authorization": ']) {
+    const line = `Error: ${name}session=demo-one; refresh=demo-two`, a = stops(`console.error(${JSON.stringify(line)}); process.exit(1)`, "[redacted]");
+    fake(FAKE); const b = v.check([v.job({ status: "failed", answer: "", summary: v.id, errorMessage: line })]).all; has({ all: b }, "[redacted]"); ok(!/demo-/.test(a + b), a + b);
+  }
+  fake(FAKE.replace("else {", "else if (id === 'task-1') process.exit(4); else if (id === 'task-2') console.log('{'); else {")); const two = v.check([v.job(), v.job({ id: "task-2" })]);
+  rejected(two, "the stored result of task-1 could not be read: the plugin stopped with exit code 4"); rejected(two, "the stored result of task-2 could not be read: the plugin's output is not in the expected form");
+  for (const line of ["Cookie: session=demo-one;\n Error=demo-two", "Error: x\nCookie: a=demo-one;\r\n\tError: demo-two", 'password: "demo-one\nError: demo-two"', "Bearer demo-one\nerror demo-two", "-----BEGIN KEY\nError demo-one", 'api_key="demo-one demo-two"']) { // a value that goes on below
+    const a = stops(`console.error(${JSON.stringify(line)}); process.exit(1)`, "exit code 1: "); fake(FAKE);
+    ok(!/demo-/.test(a + v.check([v.job({ status: "failed", answer: "", summary: v.id, errorMessage: line })]).all), `shown from ${JSON.stringify(line)}`);
+  }
+  for (const [bad, reason] of [["console.log(JSON.stringify({ storedJob: { result: { rawOutput: 7 } } }))", "not in the expected form"], ["console.log(JSON.stringify({ storedJob: { result: { rawOutput: null } } }))", "not in the expected form"], ["console.log(JSON.stringify({ storedJob: { result: { rawOutput: {} } } }))", "not in the expected form"], ["console.log('{')", "not in the expected form"], ["process.exit(4)", "exit code 4"]]) {
+    fake(FAKE.replace("else {", `else if (id === 'task-1') ${bad}; else {`)); holds(v.check([v.job(), v.job({ id: "task-2" })]), "DONE"); rejected(v.check([v.job({ summary: v.id })]), reason);
+    const x = v.check([v.job({ status: "failed", answer: "", summary: v.id })]); rejected(x, "is failed, not completed"); rejected(x, reason); rejected(v.check([v.job({ status: "failed", answer: "" })], { args: ["--job", "task-1"] }), reason);
+  }
+  fake(FAKE); ok(!/[\u2028\u2029\u202e]/.test(v.check([v.job({ status: "failed", answer: "", summary: v.id, errorMessage: "one\u202e\u2028two\u2029three" })]).all), "a hidden line break or direction mark");
+  fake(FAKE.replace("else {", "else if (id === 'task-1') console.log('{}'); else {")); rejected(v.check([v.job({ summary: v.id })]), "not in the expected form"); holds(v.check([v.job(), v.job({ id: "task-2" })]), "DONE");
+  fake(FAKE.replace("else {", "else if (id === 'task-1') { console.error('Error: disk'); process.exit(1); } else {"));
+  rejected(v.check([v.job({ summary: v.id })]), "the stored result could not be read: the plugin stopped with exit code 1: Error: disk");
+  rejected(v.check([v.job()]), "the stored result of task-1 could not be read"); // nothing else ties the job to the request
+  holds(v.check([v.job(), v.job({ id: "task-2" })]), "DONE"); // an unreadable other job does no harm
 });
 test("F04", "a log file is not accepted as evidence", (d) => {
   const v = review(d); write(`${d}/log`, v.answer()); const x = evidence(v.r, ["check", "code", v.id, "--log", `${d}/log`], { HOME: v.h }); exit(x, 2);

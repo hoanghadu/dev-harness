@@ -6,9 +6,11 @@
 | A report has no version, or an older one than you installed | That chat still follows the old rules. Type `/compact` |
 | `update` says that the requests to GitHub are used up | Try again at the time it names. GitHub counts everyone on your network together. Or install from a cloned folder, as in the next line |
 | `update` cannot reach GitHub or finds no usable release | Try again later, or run `git pull && sh scripts/install.sh install` in a cloned folder |
+| Reviews never work, and the reason is not clear | Run `sh ~/.dev-harness/scripts/install.sh doctor` in your project, in Terminal, and do what the lines with `FIX` say |
 | Always `REVIEW_PENDING`, with `EPERM` or `Operation not permitted` | The sandbox exception is missing, or the command did not match it, for example because of a heredoc. See sandbox-compatibility.md |
 | Always `REVIEW_PENDING`, with a login message | Run `codex login status` in Terminal. Inside the sandbox this command fails even when you are logged in |
 | `check` says no job carries the ID | `check` ran in another folder than the review was sent from, the chat was closed, or Codex never started |
+| `check` says the Codex job failed, or that the plugin stopped | It adds what the plugin said, shortened and without anything that looks like a login. If Codex's usage is used up, wait until it is available again and ask for a new review |
 | `check` says the code is not the code that was reviewed | Something changed after the review. Ask for a `repair` review of that change. If no file changed, repeat the check exactly as `request` printed it, with `--at` and any `--staged`, or a commit counts as a change. Also look for a partly staged file, or a sandbox that was switched on or off: inside it, the size and time of files such as `.env.example` are hidden. Undo that, or ask for a new review |
 | `BLOCKED` because browser tests or a local server could not run | The sandbox does not let Claude open a local port. Leave it on, and run the command that Claude names yourself, in Terminal or as `! command` in the chat. Claude continues from the result |
 | `check` is verified, but says `REVIEW_PENDING` | `held_back_by` says why: files nobody read, an open LIMITED finding without a reason, or an answer that cannot be read reliably |
