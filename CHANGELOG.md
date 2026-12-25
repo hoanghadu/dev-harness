@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 (2026-12-25)
+
+Less handwork around a review, and two things that depended on Claude's memory are now checked by the script. When Claude asks for a review, and what each status means, stays the same:
+
+- `request PURPOSE --notes` writes the complete request for Codex from Claude's notes, and prints the prompt to send. Before, Claude put it together by hand each time. The request names what must not be opened first, and shows how to see one file's change without printing others. `check` removes the file once Codex has finished.
+- A review still counts after the reviewed content is committed, amended or joined into one commit. Repeat the same `check` command, which now names the commit of the review with `--at`. It fails if a reviewed file is missing from the commit or differs, or if anything unreviewed came in.
+- Repair rounds are counted. `request repair` needs `--after ID`, the review whose findings were repaired, and refuses a round beyond the limit unless the owner allowed it. `check` shows `round` and `repairs_left`. A review that failed or left files out is not a round.
+- A `BLOCK` verdict without a single finding, because the approach is wrong, is no longer called a contradiction. The status stays `BLOCKED`.
+- Reviews requested with an earlier version can still be checked.
+
 ## 1.0.12 (2026-12-25)
 
 An update failed with only "error 403", because GitHub's hourly limit for anonymous requests was used up. The rules work as before:

@@ -387,7 +387,12 @@ const later = (ms) => new Date(Date.now() + ms).toISOString();
 function review(dir, purpose = "code", setup = () => {}, scope = [], env = {}) { // setup prepares the repository; new.js is always part of the change
   const r = repo(dir), h = path.join(dir, "h"); setup(r); write(`${r}/new.js`, "untracked\n");
   write(`${h}/.claude/plugins/cache/openai-codex/codex/1.0.6/scripts/codex-companion.mjs`, FAKE);
-  const made = evidence(r, ["request", purpose, ...scope], { HOME: h, ...env }); exit(made, 0);
+  const chat = { HOME: h, CODEX_COMPANION_SESSION_ID: "chat-1", ...env }, after = [];
+  if (purpose === "repair") { // it follows a code review that found something
+    const first = evidence(r, ["request", "code", ...scope], chat); exit(first, 0); after.push("--after", /Request ID: (\S+)/.exec(first.out)[1]);
+    write(`${h}/jobs.json`, JSON.stringify([{ id: "task-0", status: "completed", write: false, threadId: "th-0", sessionId: "chat-1", startedAt: later(0), completedAt: later(20), summary: "Review", answer: `[P1] a.js:1 - wrong\n${first.out.trim().split("\n").at(-1).replace("VERDICT P0=0 P1=0", "CHANGES_REQUIRED P0=0 P1=1")}` }]));
+  }
+  const made = evidence(r, ["request", purpose, ...scope, ...after], chat); exit(made, 0);
   const id = /Request ID: (\S+)/.exec(made.out)[1], trailer = made.out.trim().split("\n").at(-1);
   const answer = (verdict = "PASS", counts = [0, 0, 0, 0], { body = "No findings.", files = "- a.js\n- `new.js:1`" } = {}) =>
     `${body}\n\nFiles read:\n${files}\n\n${trailer.replace("VERDICT P0=0 P1=0 P2=0 P3=0", `${verdict} ${counts.map((n, i) => `P${i}=${n}`).join(" ")}`)}`;
@@ -425,7 +430,7 @@ test("F18", "the rule names what raises the mode and what DONE needs", () => {
 test("F18", "the repair limit allows one last check, and REVIEW_PENDING has to say why", () => {
   const rule = read(`${PACKAGE}/rules/development.md`), guide = read(`${PACKAGE}/rules/review.md`), pending = rule.split("\n").find((l) => l.startsWith("- `REVIEW_PENDING`:"));
   ok(/At most two repair rounds, plus one last if the worst finding left is P2\./.test(rule), "the limit in the rule"); ok(/missing, outdated or left a P2 open\. Say on the same line why, and what the owner can choose/.test(pending), "the reason");
-  ok(/a P2 but no P0 or P1, fix it and ask for one last check/.test(guide) && /If a P2 is open after that, stop/.test(guide), "the limit in the guide"); ok(/## Reporting REVIEW_PENDING\n[^#]*`held_back_by`[^#]*\n- whether the repair limit is reached, whatever `check` printed[^#]*no more than `check` confirmed\. Only if Codex never started has nobody else read the change/.test(guide), "the guide for the reason");
+  ok(/a P2 but no P0 or P1, fix it and ask for one last check/.test(guide) && /If a P2 is open after the last round, stop/.test(guide), "the limit in the guide"); ok(/## Reporting REVIEW_PENDING\n[^#]*`held_back_by`[^#]*\n- whether the repair limit is reached \(`repairs_left`\)[^#]*no more than `check` confirmed\. Only if Codex never started has nobody else read the change/.test(guide), "the guide for the reason");
 });
 test("F04", "wrong request ID", (d) => { const v = review(d); rejected(v.check([v.job()], { request: v.id.replace(/.{8}$/, "00000000") }), "no Codex job"); });
 test("F04", "invented request ID", (d) => { const v = review(d); rejected(v.check([v.job()], { request: "review-1" }), "not a request ID"); });
@@ -440,8 +445,8 @@ test("F04", "two similar reviews in one chat: only the asked one is used", (d) =
   holds(x, "BLOCKED"); same(x.json.job, "task-old", "job");
 });
 test("F04", "same code, two questions: an answer counts only for its own", (d) => {
-  const v = review(d), id2 = /Request ID: (\S+)/.exec(evidence(v.r, ["request", "repair"], { HOME: v.h }).out)[1];
-  ok(id2 !== v.id, "same ID twice"); rejected(v.check([v.job()], { purpose: "repair", request: id2 }), "no Codex job");
+  const v = review(d), id2 = /Request ID: (\S+)/.exec(evidence(v.r, ["request", "code"], { HOME: v.h }).out)[1];
+  ok(id2 !== v.id, "same ID twice"); rejected(v.check([v.job()], { request: id2 }), "no Codex job"); rejected(v.check([v.job()], { purpose: "repair" }), "the request was for code, not repair");
 });
 test("F04", "same request answered twice is ambiguous until a job is named", (d) => {
   const v = review(d), jobs = [v.job(), v.job({ id: "task-2" })];
@@ -497,6 +502,7 @@ const verdicts = [ // name, verdict, P0..P3, text, best status, contradiction, o
   ["CHANGES_REQUIRED with a P2 and no reason to leave it", "CHANGES_REQUIRED", [0, 0, 1, 0], P2, "REVIEW_PENDING", false],
   ["CHANGES_REQUIRED with a P2 and a reason", "CHANGES_REQUIRED", [0, 0, 1, 0], P2, "DONE_WITH_OPEN_P2", false, WHY],
   ["CHANGES_REQUIRED without a finding", "CHANGES_REQUIRED", [0, 0, 0, 0], "", "REVIEW_PENDING", true],
+  ["BLOCK without a finding, because the approach is wrong", "BLOCK", [0, 0, 0, 0], "The approach cannot work.", "BLOCKED", false],
   ["BLOCK with a P0", "BLOCK", [1, 0, 0, 0], "[P0] new.js:1 - data loss", "BLOCKED", false],
   ["BLOCK with only a P2, even with a reason", "BLOCK", [0, 0, 1, 0], P2, "BLOCKED", false, WHY],
   ["INCONCLUSIVE", "INCONCLUSIVE", [0, 0, 0, 0], "", "REVIEW_PENDING", false],
@@ -551,10 +557,10 @@ const coverage = [ // name, preparation, what the reviewer lists, files it misse
   ["names that look like a heading or a finding", (r) => { for (const f of ["files read.js", "P1:report.md", "[P1] notes.md", "Files Read"]) write(`${r}/${f}`, "x"); }, "new.js\n- files read.js\nP1:report.md\n[P1] notes.md\nFiles Read", []],
   ["everything but a changed test file", (r) => write(`${r}/tests/new.test.js`, "x"), "new.js", ["tests/new.test.js"]],
   ["everything but a staged file", (r) => { write(`${r}/s.js`, "x"); git(r, "add", "s.js"); }, "new.js", ["s.js"]],
-  ["everything but a staged change hidden behind the old file", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); }, "new.js", [":a.js"], ':a.js (staged version, read it with: git show :0:a.js)'],
+  ["everything but a staged change hidden behind the old file", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); }, "new.js", [":a.js"], ':a.js (staged version, read it with: git cat-file blob :0:a.js)'],
   ["a staged change hidden behind the old file only under the name of the file", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); }, "new.js\na.js", [":a.js"]],
   ["a staged change hidden behind the old file under its own name", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); }, "new.js\n- `:a.js`", []],
-  ["a new file that is only staged", (r) => { write(`${r}/s.js`, "x"); git(r, "add", "s.js"); fs.rmSync(`${r}/s.js`); }, "new.js\n:s.js", [], ':s.js (staged version, read it with: git show :0:s.js)'],
+  ["a new file that is only staged", (r) => { write(`${r}/s.js`, "x"); git(r, "add", "s.js"); fs.rmSync(`${r}/s.js`); }, "new.js\n:s.js", [], ':s.js (staged version, read it with: git cat-file blob :0:s.js)'],
   ["one of two versions of a file", (r) => { write(`${r}/a.js`, "x"); git(r, "add", "a.js"); write(`${r}/a.js`, "y"); }, "new.js\na.js", [":a.js"], "a.js (modified)"],
   ["a file removed only from the index", (r) => git(r, "rm", "-q", "--cached", "a.js"), "new.js\na.js", [], "a.js (unchanged on disk, removed from the index)"],
   ["a file named like the heading or like a version", (r) => { for (const f of ["Files read:", ":a.js", "HEAD:a.js"]) write(`${r}/${f}`, "x"); }, 'new.js\n"Files read:"\n":a.js"\n"HEAD:a.js"', []],
@@ -608,14 +614,14 @@ test("F14", "a merge conflict stops the request and names each file, and a resol
   const r = repo(d), names = ["a.js", "my notes.md", ":x.js"]; conflict(r, names); write(`${r}/new.js`, "untracked\n");
   for (const purpose of ["code", "repair"]) for (const scope of [[], ["--base", "topic"], ["--skip", "a.js=unrelated: x"]]) {
     const x = evidence(r, ["request", purpose, ...scope]); exit(x, 1); same(x.out, "", "printed a request");
-    has(x, 'unresolved merge conflicts in: ":x.js", a.js, my notes.md.'); ok(!x.all.includes("git show"), x.all);
+    has(x, 'unresolved merge conflicts in: ":x.js", a.js, my notes.md.'); ok(!x.all.includes("git cat-file"), x.all);
   }
   exit(evidence(r, ["request", "plan"]), 0); state(r); // the code can still be identified, and a plan has no list of files
   write(`${r}/a.js`, "resolved\n"); git(r, "add", "a.js"); has(evidence(r, ["request", "code"]), 'conflicts in: ":x.js", my notes.md.'); // one is not all
   for (const f of names) write(`${r}/${f}`, `${f} resolved\n`);
   git(r, "add", "-A"); fs.mkdirSync(`${d}/2`);
   const made = evidence(r, ["request", "code"]); exit(made, 0); for (const f of ["a.js", "my notes.md", '":x.js"']) has(made, `- ${f} (modified)`);
-  ok(!made.out.includes("git show :"), made.out); git(r, "commit", "-qm", "merged"); has(evidence(r, ["request", "code", "--base", "topic"]), "- a.js (modified)");
+  ok(!made.out.includes("git cat-file blob :"), made.out); git(r, "commit", "-qm", "merged"); has(evidence(r, ["request", "code", "--base", "topic"]), "- a.js (modified)");
 });
 test("F14", "conflicts are named even if another file cannot be read", (d) => {
   if (process.getuid?.() === 0) throw new Skip("root ignores file modes");
@@ -692,7 +698,7 @@ test("F15", "a folder without a changed file, a part of a name and a bare folder
 test("F11", "the command for a staged version shows it, whatever the file is called", (d) => {
   const names = ["my notes.md", "it's.md", 'a"b.md', "line\nbreak.md", "tệp.md", "$HOME.md", "1:x.md", ":y.md"];
   const v = review(d, "code", (r) => { for (const f of names) write(`${r}/${f}`, `staged ${f}`); git(r, "add", "."); for (const f of names) fs.rmSync(`${r}/${f}`); });
-  const seen = [...v.made.matchAll(/version, read it with: (git show .*)\)$/gm)].map((m) => spawnSync("bash", ["-c", m[1]], { cwd: v.r, encoding: "utf8" }).stdout);
+  const seen = [...v.made.matchAll(/version, read it with: (git cat-file blob .*)\)$/gm)].map((m) => spawnSync("bash", ["-c", m[1]], { cwd: v.r, encoding: "utf8" }).stdout);
   same(JSON.stringify(seen.sort()), JSON.stringify(names.map((f) => `staged ${f}`).sort()), "contents");
 });
 test("F11", "leaving everything out, or having no change, is not a review", (d) => {
@@ -727,7 +733,7 @@ test("F11", "a repair review covers the whole change, or what came after a commi
 test("F11", "a committed change that is undone only in the index and on disk is still part of the review", (d) => {
   const setup = (r) => { git(r, "checkout", "-qb", "topic"); write(`${r}/a.js`, "changed\n"); git(r, "commit", "-qam", "change"); write(`${r}/a.js`, "one\n"); git(r, "add", "a.js"); };
   const v = review(d, "code", setup, ["--base", "main"]); rejected(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js" }) })]), "as read: HEAD:a.js");
-  ok(v.made.includes('- HEAD:a.js (committed version, read it with: git show HEAD:a.js)\n'), v.made);
+  ok(v.made.includes('- HEAD:a.js (committed version, read it with: git cat-file blob HEAD:a.js)\n'), v.made);
   holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "new.js\nHEAD:a.js" }) })]), "DONE");
 });
 test("F13", "a finding below or inside the list of files is still read", (d) => {
@@ -811,6 +817,262 @@ test("X17", "the version is the same everywhere", () => {
   const v = read(`${PACKAGE}/VERSION`).trim();
   ok(read(`${PACKAGE}/rules/development.md`).startsWith(`<!-- DEVHARNESS-POLICY v${v}:`), "rule"); same(read(`${PACKAGE}/rules/development.md`).split("\n")[1], `# Development policy (DevHarness ${v})`, "the visible heading, because Claude Code removes comments"); ok(/`cat ~\/dev-harness-policy\/VERSION`[^\n]*If that differs, or after an update, read `~\/\.claude\/rules\/dev-harness-policy\.md`/.test(read(`${PACKAGE}/rules/development.md`)), "how an open chat gets a new version"); ok(read(`${PACKAGE}/README.md`).startsWith(`# DevHarness Policy ${v}\n`), "README");
   ok(read(`${PACKAGE}/CHANGELOG.md`).startsWith(`# Changelog\n\n## ${v} `), "changelog");
+});
+
+// ------------------------------------------------------------------ a review after its content is committed
+
+const at = (v) => /--at ([0-9a-f]{40})/.exec(v.made)[1], commitAll = (r) => { git(r, "add", "-A"); git(r, "commit", "-qm", "work"); };
+const then = (v) => run("sh", ["-c", `printf "%s\\n" ${/ (--at .*)$/m.exec(v.made)[1]}`]).out.trim().split("\n"); // the options that request printed, as the shell reads them
+const again = (v, { files = "new.js", args = [] } = {}) => v.check([v.job({ answer: v.answer("PASS", undefined, { files }) })], { args: [...args, ...then(v)] });
+const NOT_AS = "does not hold exactly what was reviewed";
+test("E01", "a review still counts once its content is committed, and the result names both states", (d) => {
+  const v = review(d, "code", (r) => { write(`${r}/a.js`, "x"); fs.rmSync(`${r}/sub/b.js`); }), files = "new.js\na.js\nsub/b.js"; holds(again(v, { files }), "DONE"); commitAll(v.r);
+  const x = again(v, { files }); holds(x, "DONE"); same(x.json.reviewed_commit, at(v), "commit of the review"); same(x.json.commit, git(v.r, "rev-parse", "HEAD").trim(), "commit of now");
+  ok(x.json.state !== x.json.reviewed_state, "the present fingerprint is not shown"); same(x.json.state, state(v.r), "state"); rejected(v.check([v.job()]), "not the code that was reviewed"); // without --at as before
+});
+test("E01", "a review still counts after several commits are joined, although its base is gone from the history", (d) => {
+  const setup = (r) => { git(r, "branch", "start"); write(`${r}/a.js`, "first\n"); commitAll(r); write(`${r}/new.js`, "untracked\n"); commitAll(r); }, v = review(d, "code", setup, ["--base", "HEAD~1"]);
+  git(v.r, "reset", "-q", "--soft", "start"); git(v.r, "commit", "-qm", "joined"); const base = /--base ([0-9a-f]{40})/.exec(v.made)[1];
+  const x = again(v, { args: ["--base", base] }); holds(x, "DONE"); same(x.json.compared_with, base, "base"); same(git(v.r, "rev-list", "--count", "HEAD").trim(), "2", "commits");
+});
+test("E01", "a review still counts after an amend", (d) => { const v = review(d, "code", (r) => { write(`${r}/a.js`, "x"); commitAll(r); }); git(v.r, "add", "-A"); git(v.r, "commit", "-q", "--amend", "--no-edit"); holds(again(v), "DONE"); });
+test("E01", "committed work with later edits keeps its names, so that the same check holds after an amend and a join", (d) => {
+  const setup = (r) => { git(r, "branch", "start"); write(`${r}/a.js`, "two\n"); fs.renameSync(`${r}/sub/b.js`, `${r}/moved.js`); commitAll(r); write(`${r}/a.js`, "three\n"); write(`${r}/moved.js`, "edited\n"); }, files = "new.js\na.js\nHEAD:a.js\nmoved.js\nsub/b.js";
+  const v = review(d, "code", setup, ["--base", "start"]), args = ["--base", /--base ([0-9a-f]{40})/.exec(v.made)[1]]; ok(v.made.includes("- HEAD:a.js (committed version") && !v.made.includes("- :a.js") && !v.made.includes("HEAD:moved.js"), v.made); holds(again(v, { files, args }), "DONE");
+  git(v.r, "add", "-A"); git(v.r, "commit", "-q", "--amend", "--no-edit"); holds(again(v, { files, args }), "DONE"); git(v.r, "reset", "-q", "--soft", "start"); git(v.r, "commit", "-qm", "joined"); holds(again(v, { files, args }), "DONE");
+});
+for (const skip of [[], ["--skip", ":a.js=immaterial: replaced later"]]) test("E01", `a request made before 1.1.0, which named such a version as staged${skip.length ? " and left it out" : ""}, can still be checked`, (d) => {
+  const setup = (r) => { git(r, "branch", "start"); write(`${r}/a.js`, "two\n"); commitAll(r); write(`${r}/a.js`, "three\n"); }, v = review(d, "code", setup, ["--base", "start"]);
+  const all = [[":a.js", "staged version, read it with: git show :0:a.js"], ["a.js", "modified"], ["new.js", "added"]].map(([file, what]) => ({ file, what })), files = all.slice(skip.length ? 1 : 0), base = git(v.r, "rev-parse", "start").trim();
+  const digest = createHash("sha256").update(JSON.stringify(["code", state(v.r), { base, files, skipped: skip.length ? [{ file: ":a.js", why: "immaterial: replaced later" }] : [] }])).digest("hex").slice(0, 16), id = v.id.replace(/.{16}$/, digest);
+  ok(id !== v.id, "same name"); holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: files.map((f) => f.file).join("\n") }).replaceAll(v.id, id) })], { request: id, args: ["--base", "start", ...skip] }), "DONE");
+});
+for (const [name, act, reason] of [
+  ["changed before the commit", (r) => { fs.appendFileSync(`${r}/new.js`, "more"); commitAll(r); }, "not the code that was reviewed"],
+  ["changed after the commit", (r) => { commitAll(r); fs.appendFileSync(`${r}/new.js`, "more"); }, "not the code that was reviewed"],
+  ["committed with another mode", (r) => { commitAll(r); fs.chmodSync(`${r}/new.js`, 0o755); }, "not the code that was reviewed"],
+  ["left out of the commit", (r) => { write(`${r}/a.js`, "x"); git(r, "commit", "-qm", "part", "a.js"); }, `${NOT_AS}: new.js`],
+  ["committed in another version than the one on disk", (r) => { write(`${r}/new.js`, "other\n"); commitAll(r); write(`${r}/new.js`, "untracked\n"); git(r, "add", "new.js"); }, `${NOT_AS}: new.js`],
+  ["committed, then removed from the index", (r) => { commitAll(r); git(r, "rm", "-q", "--cached", "new.js"); }, `${NOT_AS}: new.js`],
+  ["joined by a file that is gone again from disk and index", (r) => { write(`${r}/x.js`, "x"); commitAll(r); git(r, "rm", "-q", "x.js"); }, `${NOT_AS}: x.js`],
+]) test("E02", `a review does not count for content that was ${name}`, (d) => { const v = review(d, "code", (r) => write(`${r}/a.js`, "x")); act(v.r); rejected(again(v, { files: "new.js\na.js" }), reason); });
+// a.js has another content in the first commit, the last one, the index and on disk: base, head, index, disk. Each row says which versions
+// are left out and which one may be in the commit made after the review.
+for (const [name, index, skip, fits] of [
+  ["the committed version was reviewed, the edit on disk is unrelated", "head", { "a.js": "unrelated" }, ["head"]],
+  ["the committed version was reviewed, the edit on disk is generated", "head", { "a.js": "generated" }, ["head", "disk"]],
+  ["the committed and the staged version were reviewed, the edit on disk is unrelated", "index", { "a.js": "unrelated" }, ["index"]],
+  ["the committed version was reviewed, both others are unrelated", "index", { "a.js": "unrelated", ":a.js": "unrelated" }, ["head"]],
+  ["the committed version was reviewed, the staged one is generated and the edit on disk unrelated", "index", { "a.js": "unrelated", ":a.js": "generated" }, ["head", "index"]],
+  ["the edit on disk was reviewed, the committed version is unrelated", "head", { "HEAD:a.js": "unrelated" }, ["disk"]],
+]) test("E02", `${name}: only ${fits.join(" or ")} fits`, (d) => {
+  const args = Object.entries(skip).flatMap(([file, kind]) => ["--skip", `${file}=${kind}: some reason`]);
+  const v = review(d, "code", (r) => { git(r, "branch", "start"); write(`${r}/a.js`, "head"); commitAll(r); write(`${r}/a.js`, index); git(r, "add", "a.js"); write(`${r}/a.js`, "disk"); }, ["--base", "start", ...args]);
+  const files = ["new.js", "a.js", ":a.js", "HEAD:a.js"].filter((f) => !skip[f] && v.made.includes(`- ${f} (`)).join("\n"), start = git(v.r, "rev-parse", "start").trim(), before = git(v.r, "rev-parse", "HEAD").trim();
+  for (const content of ["base", "head", "index", "disk"]) {
+    git(v.r, "reset", "-q", "--soft", before); write(`${v.r}/a.js`, content); git(v.r, "add", "a.js", "new.js"); git(v.r, "commit", "-qm", content);
+    write(`${v.r}/a.js`, content === "disk" && index === "head" ? "disk" : index); git(v.r, "add", "a.js"); write(`${v.r}/a.js`, "disk"); // as at the review: a staged file may have become the one on disk
+    const x = again(v, { files, args: ["--base", start, ...args] }); if (fits.includes(content)) holds(x, "DONE"); else rejected(x, `${NOT_AS}: a.js`);
+  }
+});
+for (const name of ["a.js", "my =100% ü\"'.js", ":(top)x.js"]) test("E02", `a partly staged file still counts once it is staged and committed: ${name}`, (d) => {
+  const v = review(d, "code", (r) => { committed(r, name); write(`${r}/${name}`, "staged"); git(r, "add", "-A"); write(`${r}/${name}`, "disk"); }), files = [...v.made.matchAll(/^- (.*) \((?:staged version|modified|added)/gm)].map((m) => m[1]).join("\n");
+  same(files.split("\n").length, 3, "files"); ok(then(v).includes("--staged"), v.made); holds(again(v, { files }), "DONE"); git(v.r, "add", "-A"); holds(again(v, { files }), "DONE"); git(v.r, "commit", "-qm", "all"); holds(again(v, { files }), "DONE");
+  write(`${v.r}/${name}`, "other"); git(v.r, "add", "-A"); write(`${v.r}/${name}`, "disk"); rejected(again(v, { files }), "does not hold exactly what was reviewed"); // staged since, and never reviewed
+});
+test("E02", "a wrong or missing --staged gives another fingerprint, and it needs --at", (d) => {
+  const v = review(d, "code", (r) => { write(`${r}/a.js`, "staged"); git(r, "add", "a.js"); write(`${r}/a.js`, "disk"); }), files = "new.js\na.js\n:a.js", options = then(v), jobs = [v.job({ answer: v.answer("PASS", undefined, { files }) })]; commitAll(v.r); holds(v.check(jobs, { args: options }), "DONE");
+  for (const args of [options.slice(0, 2), [...options.slice(0, 3), "a.js=deleted"], [...options, "--staged", `b.js=100644 ${"0".repeat(40)}`]]) rejected(v.check(jobs, { args }), "not the code that was reviewed");
+  for (const args of [options.slice(2), [...options, "--staged", "a.js"]]) { const x = evidence(v.r, ["check", "code", v.id, ...args], { HOME: v.h }); exit(x, 1); has(x, "--staged needs"); }
+});
+for (const [disk, fits] of [["one\n", "staged"], ["changed", "changed"]]) test("E02", `a file deleted by the last commit and staged again: only the ${fits} version may be committed`, (d) => {
+  const v = review(d, "code", (r) => { git(r, "branch", "start"); git(r, "rm", "-q", "a.js"); git(r, "commit", "-qm", "gone"); write(`${r}/a.js`, "staged"); git(r, "add", "a.js"); write(`${r}/a.js`, disk); }, ["--base", "start"]), before = at(v);
+  const o = { files: "new.js\na.js\n:a.js", args: ["--base", git(v.r, "rev-parse", "start").trim()] }; ok(v.made.includes("deleted in the last commit"), v.made); holds(again(v, o), "DONE");
+  for (const content of ["none", "staged", "changed", "one\n"]) {
+    git(v.r, "reset", "-q", "--soft", before); fs.rmSync(`${v.r}/a.js`); if (content !== "none") write(`${v.r}/a.js`, content); git(v.r, "add", "-A"); git(v.r, "commit", "-qm", "x"); write(`${v.r}/a.js`, disk);
+    if (content === fits) holds(again(v, o), "DONE"); else rejected(again(v, o), `${NOT_AS}: a.js`);
+  }
+});
+test("E02", "a file deleted by the last commit whose copy on disk is generated: the staged version may not be left out", (d) => {
+  const skip = ["--skip", "a.js=generated: by a tool"], v = review(d, "code", (r) => { git(r, "branch", "start"); git(r, "rm", "-q", "a.js"); git(r, "commit", "-qm", "gone"); write(`${r}/a.js`, "staged"); git(r, "add", "a.js"); write(`${r}/a.js`, "built"); }, ["--base", "start", ...skip]);
+  const o = { files: "new.js\n:a.js", args: ["--base", git(v.r, "rev-parse", "start").trim(), ...skip] }; git(v.r, "rm", "-qf", "--cached", "a.js"); git(v.r, "add", "new.js"); git(v.r, "commit", "-qm", "x"); write(`${v.r}/a.js`, "staged"); git(v.r, "add", "a.js"); write(`${v.r}/a.js`, "built"); rejected(again(v, o), `${NOT_AS}: a.js`);
+});
+for (const skip of [[], ["--skip", "a.js=generated: by a tool"]]) test("E02", `a file that Git was told to forget and that was changed on disk${skip.length ? " by a tool" : ""} may be committed either way`, (d) => {
+  const v = review(d, "code", (r) => { git(r, "rm", "-q", "--cached", "a.js"); write(`${r}/a.js`, "changed"); }, skip), o = { files: skip.length ? "new.js" : "new.js\na.js", args: skip };
+  holds(again(v, o), "DONE"); git(v.r, "add", "new.js"); git(v.r, "commit", "-qm", "forget"); holds(again(v, o), "DONE"); commitAll(v.r); holds(again(v, o), "DONE"); write(`${v.r}/a.js`, "other"); commitAll(v.r); write(`${v.r}/a.js`, "changed"); rejected(again(v, o), `${NOT_AS}: a.js`);
+});
+test("E02", "a reviewed staged version may not be left out because the file on disk is as before", (d) => {
+  const v = review(d, "code", (r) => { git(r, "branch", "start"); write(`${r}/a.js`, "head"); commitAll(r); write(`${r}/a.js`, "staged"); git(r, "add", "a.js"); write(`${r}/a.js`, "one\n"); }, ["--base", "start"]);
+  const o = { files: "new.js\n:a.js\nHEAD:a.js", args: ["--base", git(v.r, "rev-parse", "start").trim()] }; ok(!v.made.includes("- a.js ("), v.made); git(v.r, "add", "new.js"); git(v.r, "commit", "-qm", "x"); holds(again(v, o), "DONE"); commitAll(v.r); rejected(again(v, o), `${NOT_AS}: a.js`);
+  write(`${v.r}/a.js`, "staged"); git(v.r, "add", "a.js"); write(`${v.r}/a.js`, "one\n"); rejected(again(v, o), `${NOT_AS}: a.js`); // still staged, but the commit has undone it
+});
+test("E02", "a moved and edited file still counts, whichever part of the move was staged", (d) => {
+  const v = review(d, "code", (r) => { fs.renameSync(`${r}/a.js`, `${r}/b.js`); git(r, "add", "b.js"); write(`${r}/b.js`, "edited"); }), o = { files: "new.js\na.js\nb.js" }; ok(!v.made.includes("- :b.js"), v.made); holds(again(v, o), "DONE"); commitAll(v.r); holds(again(v, o), "DONE");
+});
+test("E02", "something staged after the review and not committed is noticed", (d) => {
+  const v = review(d); git(v.r, "add", "new.js"); holds(again(v), "DONE"); write(`${v.r}/a.js`, "sneaked in"); git(v.r, "add", "a.js"); write(`${v.r}/a.js`, "one\n"); rejected(again(v), "the index does not hold exactly what was reviewed: a.js"); write(`${v.r}/x.js`, "x"); git(v.r, "add", "x.js"); fs.unlinkSync(`${v.r}/x.js`); rejected(again(v), "the index does not hold exactly what was reviewed: a.js, x.js"); git(v.r, "rm", "-q", "--cached", "x.js"); git(v.r, "commit", "-qm", "x"); rejected(again(v), `${NOT_AS}: a.js`);
+});
+test("E02", "a file that Git was told to forget has to be gone from the commit", (d) => {
+  const v = review(d, "code", (r) => { fs.chmodSync(`${r}/a.js`, 0o755); commitAll(r); git(r, "rm", "-q", "--cached", "a.js"); }), files = "new.js\na.js"; ok(v.made.includes("- a.js (unchanged on disk, removed from the index, mode 100755)"), v.made);
+  holds(again(v, { files }), "DONE"); git(v.r, "add", "new.js"); git(v.r, "commit", "-qm", "forget"); holds(again(v, { files }), "DONE"); commitAll(v.r); rejected(again(v, { files }), `${NOT_AS}: a.js`);
+  git(v.r, "reset", "-q", "--soft", at(v)); rejected(again(v, { files }), "the index does not hold exactly what was reviewed: a.js");
+});
+for (const skip of [[], ["--skip", "HEAD:a.js=unrelated: other work"]]) test("E02", `a committed change that is undone on disk ${skip.length ? "and unrelated has to stay" : "may stay or be undone by the commit"}`, (d) => {
+  const v = review(d, "code", (r) => { git(r, "branch", "start"); write(`${r}/a.js`, "head"); commitAll(r); write(`${r}/a.js`, "one\n"); }, ["--base", "start", ...skip]), args = ["--base", /--base ([0-9a-f]{40})/.exec(v.made)[1], ...skip];
+  const files = skip.length ? "new.js" : "new.js\nHEAD:a.js"; ok(!v.made.includes("- a.js ("), v.made); git(v.r, "add", "new.js"); git(v.r, "commit", "-qm", "new"); holds(again(v, { files, args }), "DONE");
+  commitAll(v.r); const x = again(v, { files, args }); if (skip.length) rejected(x, `${NOT_AS}: a.js`); else holds(x, "DONE");
+});
+test("E02", "both ends of a move have to be committed", (d) => {
+  const v = review(d, "code", (r) => fs.renameSync(`${r}/a.js`, `${r}/moved.js`)), files = "new.js\nmoved.js"; ok(v.made.includes("moved.js (renamed from a.js)"), v.made);
+  git(v.r, "add", "moved.js", "new.js"); git(v.r, "commit", "-qm", "half"); rejected(again(v, { files }), `${NOT_AS}: a.js`); git(v.r, "add", "-A"); rejected(again(v, { files }), `${NOT_AS}: a.js`);
+  git(v.r, "commit", "-qm", "rest"); holds(again(v, { files }), "DONE");
+});
+test("E02", "a file left out as unrelated stays out of the commit, and a generated one may come along", (d) => {
+  for (const [kind, alone, together] of [["unrelated", true, false], ["generated", true, true]]) {
+    const dir = `${d}/${kind}`; fs.mkdirSync(dir); const skip = ["--skip", `a.js=${kind}: x`], v = review(dir, "code", (r) => write(`${r}/a.js`, "x"), skip);
+    git(v.r, "add", "new.js"); git(v.r, "commit", "-qm", "mine"); const x = again(v, { args: skip }); if (alone) holds(x, "DONE");
+    commitAll(v.r); const y = again(v, { args: skip }); if (together) holds(y, "DONE"); else rejected(y, `${NOT_AS}: a.js`);
+  }
+});
+test("E02", "a file that may hold secrets and was committed since is noticed without being read", (d) => {
+  const v = review(d, "code", (r) => committed(r, ".env.example")); write(`${v.r}/.env.example`, "SECRET"); git(v.r, "add", "-f", "-A"); git(v.r, "commit", "-qm", "all"); const x = again(v); exit(x, 1); same(x.json.verified, false, "verified"); ok(!x.all.includes("SECRET"), "leaked");
+});
+test("E02", "a file that Git converts cannot be carried over a commit, and the reason says so", (d) => {
+  const v = review(d, "code", (r) => { write(`${r}/.gitattributes`, "*.js text eol=lf\n"); commitAll(r); write(`${r}/a.js`, "one\r\ntwo\r\n"); }); commitAll(v.r); const x = again(v, { files: "new.js\na.js" }); rejected(x, "Where Git converts files");
+});
+test("E02", "a wrong commit, one that is gone and other purposes are refused", (d) => {
+  const v = review(d), old = at(v); commitAll(v.r); const now = git(v.r, "rev-parse", "HEAD").trim(), ask = (c, p = "code") => v.check([v.job()], { purpose: p, args: ["--at", c] });
+  rejected(ask(now), "not the code that was reviewed"); for (const c of ["0".repeat(40), "-x", "nowhere"]) { const x = ask(c); exit(x, 1); same(x.out, "", c); } holds(ask(old), "DONE"); exit(ask(old, "plan"), 1);
+});
+
+// ------------------------------------------------------------------ repair rounds
+
+function chain(d) { // a chat with a code review, in which repairs can be asked for and answered
+  const v = review(d), jobs = [], env = { HOME: v.h, CODEX_COMPANION_SESSION_ID: "chat-1" }, save = () => write(`${v.h}/jobs.json`, JSON.stringify(jobs));
+  const reply = (made, verdict, counts, body = "", extra = {}) => { jobs.push(v.job({ id: `task-${jobs.length + 1}`, answer: `${body}\n${counts.map((n, i) => `[P${i}] new.js:1 - x\n`.repeat(n)).join("")}\nFiles read:\nnew.js\n\n${made.trim().split("\n").at(-1).replace("VERDICT P0=0 P1=0 P2=0 P3=0", `${verdict} ${counts.map((n, i) => `P${i}=${n}`).join(" ")}`)}`, ...extra })); save(); };
+  const ask = (after, ...more) => { save(); return evidence(v.r, ["request", "repair", "--after", after, ...more], env); }, idOf = (out) => /Request ID: (\S+)/.exec(out)[1];
+  const round = (after, verdict, counts, ...more) => { const x = ask(after, ...more); exit(x, 0); reply(x.out, verdict, counts); return idOf(x.out); };
+  return { ...v, jobs, env, reply, ask, idOf, round };
+}
+const LEFT = { P1: ["CHANGES_REQUIRED", [0, 1, 0, 0]], P2: ["CHANGES_REQUIRED", [0, 0, 1, 0]], GOOD: ["PASS", [0, 0, 0, 0]] }, LIMIT = "the repair limit is reached";
+const no = (x, text) => { exit(x, 1); same(x.out, "", "printed a request"); has(x, text); };
+test("E03", "rounds are counted, and the third is only for a P2", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); const one = c.round(c.id, ...LEFT.P1), two = c.round(one, ...LEFT.P2); ok(/^dhp-repair-1-/.test(one) && /^dhp-repair-2-/.test(two), two);
+  let x = evidence(c.r, ["check", "repair", two], c.env), j = JSON.parse(x.out); same([j.verified, j.round, j.repairs_left, j.held_back_by.includes("limit")].join(), "true,2,1,false", "after round 2");
+  const three = c.round(two, ...LEFT.P2); x = evidence(c.r, ["check", "repair", three], c.env); j = JSON.parse(x.out); same([j.round, j.repairs_left].join(), "3,0", "after round 3"); has(x, "The repair limit is reached (round 3)"); no(c.ask(three), LIMIT);
+  x = c.ask(three, "--owner-allows", "one more, please"); exit(x, 0); has(x, "Repair round: 4, allowed by the owner: one more, please");
+});
+for (const [name, last] of [["a P1", LEFT.P1], ["a P1 and a P2", ["CHANGES_REQUIRED", [0, 1, 1, 0]]], ["a P0", ["BLOCK", [1, 0, 0, 0]]], ["only a P3", ["PASS_WITH_MINOR_NOTES", [0, 0, 0, 1]]], ["nothing", LEFT.GOOD]]) test("E03", `no third round if the second leaves ${name}`, (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); const two = c.round(c.round(c.id, ...LEFT.P2), ...last); no(c.ask(two), LIMIT); exit(c.ask(two, "--owner-allows", "go on"), 0);
+});
+test("E03", "an earlier review cannot be used again to count from the start", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); const one = c.round(c.id, ...LEFT.P1); no(c.ask(c.id), `already has a later review: use --after ${one}`); const two = c.round(one, ...LEFT.P1); no(c.ask(one), `use --after ${two}`); no(c.ask(c.id, "--owner-allows", "x"), "already has a later review");
+});
+test("E03", "a review that failed is no round and does not block the one before it", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); let bad;
+  for (const spoil of [{ status: "failed" }, { write: true }, { sessionId: "chat-2" }, { answer: "" }]) { const x = c.ask(c.id); exit(x, 0); bad = c.idOf(x.out); ok(bad.startsWith("dhp-repair-1-"), bad); c.reply(x.out, ...LEFT.GOOD, "", { summary: bad, ...spoil }); no(c.ask(bad), "does not count as a finished review"); }
+  for (const [verdict, counts, body] of [["INCONCLUSIVE", [0, 0, 0, 0], ""], ["INCONCLUSIVE", [0, 1, 0, 0], ""], ["PASS", [0, 1, 0, 0], ""], ["PASS", [0, 0, 1, 0], ""], ["CHANGES_REQUIRED", [0, 1, 0, 0], "[P1] new.js:2 - one more than the last line says"], ["PASS", [0, 0, 0, 0], "This is a P1 for sure."]]) { const x = c.ask(c.id); exit(x, 0); bad = c.idOf(x.out); c.reply(x.out, verdict, counts, body); no(c.ask(bad), "does not count as a finished review"); }
+  ok(c.round(c.id, ...LEFT.GOOD).startsWith("dhp-repair-1-"), "round");
+});
+test("E03", "a review that left files out is no round, unless a second look at its answer finds them all", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); const x = c.ask(c.id), bad = c.idOf(x.out); exit(x, 0); c.reply(x.out, ...LEFT.P1); const job = c.jobs.at(-1), whole = job.answer, env = c.env;
+  const look = (answer) => { job.answer = answer; const y = c.ask(c.id); write(`${d}/h/jobs.json`, JSON.stringify(c.jobs)); return [y, evidence(c.r, ["check", "repair", bad], env)]; };
+  const left = whole.replace(/^.*new\.js\W*$/m, ""); ok(left !== whole, "nothing left out"); let y = look(left)[1]; ok(JSON.parse(y.out).files_missing.length === 1, y.out);
+  no(c.ask(bad), "does not cover the requested files and code"); exit(c.ask(c.id), 0);
+  y = look(whole)[1]; exit(y, 0); y = look(whole.replace(/ [0-9a-f]{64} /, ` ${"0".repeat(64)} `))[1]; exit(y, 1); no(c.ask(bad), "does not cover the requested files and code"); exit(c.ask(c.id), 0); y = look(whole)[1]; exit(y, 0); no(c.ask(c.id), "already has a later review"); exit(c.ask(bad), 0);
+});
+for (const order of [["task-2", "task-3"], ["task-3", "task-2"]]) test("E03", `two answers to one repair request are kept apart, ${order.join(" checked before ")}`, (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); const x = c.ask(c.id), id = c.idOf(x.out); exit(x, 0); c.reply(x.out, ...LEFT.P1); c.reply(x.out, ...LEFT.P1); // task-2 leaves a file out, task-3 does not
+  c.jobs[1].answer = c.jobs[1].answer.replace("Files read:\nnew.js\n", "Files read:\n"); c.ask(id); for (const job of order) exit(evidence(c.r, ["check", "repair", id, "--job", job], c.env), job === "task-2" ? 1 : 0);
+  no(c.ask(id, "--job", "task-2"), "does not cover the requested files and code"); exit(c.ask(id, "--job", "task-3"), 0);
+});
+test("E03", "a review whose commit was refused is no parent until the commit is right", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); c.ask("x"); const look = (code) => exit(evidence(c.r, ["check", "code", c.id, "--at", at(c)], c.env), code);
+  write(`${c.r}/other.js`, "x"); fs.unlinkSync(`${c.r}/other.js`); git(c.r, "commit", "-q", "--allow-empty", "-m", "left out"); look(1); no(c.ask(c.id), "Correct that and run check again"); commitAll(c.r); look(0); exit(c.ask(c.id), 1); // committed, so the change needs --base
+  exit(c.ask(c.id, "--base", at(c)), 0);
+});
+test("E03", "a commit that is refused after a first success takes the success back", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); c.ask("x"); const look = (code) => exit(evidence(c.r, ["check", "code", c.id, ...then(c)], c.env), code), ask = () => c.ask(c.id, "--base", at(c)); look(0);
+  write(`${c.r}/new.js`, "other"); commitAll(c.r); write(`${c.r}/new.js`, "untracked\n"); look(1); no(ask(), "Correct that and run check again"); git(c.r, "commit", "-qam", "right"); look(0); exit(ask(), 0);
+});
+test("E03", "a check without a usable temporary folder still gives its result", (d) => {
+  const v = review(d); write(`${v.h}/jobs.json`, JSON.stringify([v.job()])); const x = evidence(v.r, ["check", "code", v.id], { HOME: v.h, CODEX_COMPANION_SESSION_ID: "chat-1", TMPDIR: `${d}/nowhere` });
+  exit(x, 0); same(JSON.parse(x.out).verified, true, "verified"); has(x, "cannot see what this check found");
+});
+test("E03", "a file whose name looks like a finding is not taken for one by the next request", (d) => {
+  const name = "[P1] old.js", v = review(d, "code", (r) => { committed(r, name); fs.unlinkSync(`${r}/${name}`); }), env = { HOME: v.h, CODEX_COMPANION_SESSION_ID: "chat-1" };
+  holds(v.check([v.job({ answer: v.answer("BLOCK", [0, 0, 0, 0], { body: "The approach cannot work.", files: `new.js\n${name}` }) })]), "BLOCKED"); exit(evidence(v.r, ["request", "repair", "--after", v.id], env), 0);
+});
+test("E03", "check writes nothing into the reviewed repository, even if the temporary folder is there", (d) => {
+  for (const files of ["new.js", ""]) { const own = `${d}/${files || "none"}`; fs.mkdirSync(own); const v = review(own), before = state(v.r); write(`${v.h}/jobs.json`, JSON.stringify([v.job({ answer: v.answer("PASS", undefined, { files }) })]));
+    const x = evidence(v.r, ["check", "code", v.id], { HOME: v.h, CODEX_COMPANION_SESSION_ID: "chat-1", TMPDIR: v.r }); exit(x, files ? 0 : 1); has(x, "cannot see what this check found"); same(state(v.r), before, "fingerprint"); same(git(v.r, "status", "--porcelain").trim(), "?? new.js", "status"); }
+});
+test("E03", "what check found does not hide other problems, and a check after the repair does not replace it", (d) => {
+  const c = chain(d), look = (code) => { c.ask("x"); exit(evidence(c.r, ["check", "code", c.id], c.env), code); }; c.reply(c.made, "INCONCLUSIVE", [0, 0, 0, 0]); look(0); no(c.ask(c.id), "the reviewer reached no conclusion");
+  c.jobs.length = 0; c.reply(c.made, ...LEFT.P1, "", { sessionId: "chat-2" }); look(1); no(c.ask(c.id), "belongs to another chat");
+  c.jobs.length = 0; c.reply(c.made, ...LEFT.P1); look(0); write(`${c.r}/new.js`, "repaired\n"); look(1); exit(c.ask(c.id), 0);
+});
+test("E03", "a rejected approach without a single defect can be repaired, but gets no third round", (d) => {
+  const c = chain(d), WRONG = ["BLOCK", [0, 0, 0, 0]]; c.reply(c.made, ...WRONG); const two = c.round(c.round(c.id, ...WRONG), "BLOCK", [0, 0, 1, 0]); no(c.ask(two), "the repair limit is reached after round 2");
+});
+test("E03", "two tasks in one chat are counted apart", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); c.round(c.round(c.id, ...LEFT.P1), ...LEFT.P1); const made = evidence(c.r, ["request", "code"], c.env); exit(made, 0); c.reply(made.out, ...LEFT.P1); ok(c.round(c.idOf(made.out), ...LEFT.GOOD).startsWith("dhp-repair-1-"), "round");
+});
+test("E03", "a repair names a usable review of this worktree, and only a repair does", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); no(evidence(c.r, ["request", "repair"], c.env), "needs --after ID"); no(c.ask("review-1"), "needs the ID of a code or repair request"); no(c.ask(c.id.replace("-code-", "-plan-")), "needs the ID of a code or repair request");
+  no(c.ask(c.id.replace(/.{8}$/, "00000000")), "no Codex job"); for (const a of [["code", "--after", c.id], ["plan", "--owner-allows", "x"], ["repair", "--job", "task-1"], ["code", "--at", "HEAD"]]) { const x = evidence(c.r, ["request", ...a], c.env); exit(x, 2); same(x.out, "", a.join(" ")); }
+  c.jobs.push({ ...c.jobs[0], id: "task-2" }); no(c.ask(c.id), "2 jobs carry this request ID"); exit(c.ask(c.id, "--job", "task-2"), 0);
+  git(c.r, "worktree", "add", "-q", `${d}/w2`); write(`${d}/w2/new.js`, "x"); no(evidence(`${d}/w2`, ["request", "repair", "--after", c.id], c.env), "another worktree");
+});
+test("E03", "a repair asked for by a version without numbers counts as the second", (d) => {
+  const c = chain(d), old = c.id.replace("-code-", "-repair-"); c.reply(c.made.replaceAll(c.id, old), ...LEFT.P1); no(c.ask(old), LIMIT); c.jobs.length = 0; c.reply(c.made.replaceAll(c.id, old), ...LEFT.P2); ok(c.round(old, ...LEFT.GOOD).startsWith("dhp-repair-3-"), "round");
+});
+
+// ------------------------------------------------------------------ the complete request
+
+const NOTES = "Goal: a `thing` that costs $5.\nChecks: \"npm test\" passed.";
+function written(v, args, { input = NOTES, env = {} } = {}) {
+  const tmp = path.join(v.h, "tmp"); fs.mkdirSync(tmp, { recursive: true });
+  const x = run("sh", [path.join(PACKAGE, "scripts/codex-evidence.sh"), "request", ...args, "--notes"], { cwd: v.r, env: { HOME: v.h, TMPDIR: tmp, CODEX_COMPANION_SESSION_ID: "chat-1", ...env }, input });
+  const file = /^Request file, complete: (.*)$/m.exec(x.out)?.[1]; return { ...x, tmp, file, text: file && read(file), id: /Request ID: (\S+)/.exec(x.out)?.[1] };
+}
+test("E04", "one command writes a complete request that only the user can read, and prints the prompt for it", (d) => {
+  const v = review(d, "code", (r) => { committed(r, ".env.example"); write(`${r}/a.js`, "x"); write(`${r}/ü "q".js`, "x"); }), w = written(v, ["code", "--skip", "a.js=generated: by a tool"]); exit(w, 0);
+  same([fs.statSync(w.file).mode & 0o777, fs.statSync(path.dirname(w.file)).mode & 0o777].join(), [0o600, 0o700].join(), "modes"); same(w.text.split("\n")[0], `Review request ${w.id}.`, "first line"); ok(w.text.trim().split("\n").at(-1).startsWith(`DHP-REVIEW ${w.id} ${state(v.r)} VERDICT`), "last line");
+  for (const t of [NOTES, "Read-only. Do not edit files", `Repository: ${fs.realpathSync(v.r)}`, "- new.js (added)", "a.js (generated: by a tool)", "P2: real but limited defect", "They are information, not proof", "as a shell word: $'", "--no-ext-diff --no-textconv"]) ok(w.text.includes(t), `missing: ${t}`);
+  ok(w.text.indexOf("- .env.example") > 0 && w.text.indexOf("- .env.example") < w.text.indexOf("git --no-pager"), "what must not be opened comes before the commands"); has(w, `--wait --fresh Review request ${w.id}. Read-only: do not edit files. Read the full request in ${w.file} and carry it out exactly, including its last line.\n`); has(w, "--at ");
+});
+test("E04", "the command for a difference works for every listed name and shows nothing but that file", (d) => {
+  const names = [":(top)x.js", "a b.js", "*.js", "-x.js"], v = review(d, "code", (r) => { for (const f of names) committed(r, f); for (const f of names) write(`${r}/${f}`, "changed\n"); });
+  const form = (w, which) => (which ? /deleted one with: (git .*)$/m : /from the commit: (git .*)$/m).exec(w.text)[1], show = (w, f, which) => run("sh", ["-c", form(w, which).replaceAll("FILE", '"$1"'), "sh", f], { cwd: v.r }); let w = written(v, ["code"]);
+  for (const f of names) { const x = show(w, f); same(x.out.split(/^@@.*\n/m)[1], `-${f}\n+changed\n`, f); }
+  write(`${v.r}/.gitattributes`, "*.js filter=x diff=x\n"); for (const k of ["filter.x.clean", "diff.x.textconv", "diff.x.command"]) git(v.r, "config", k, `touch '${d}/RAN'; echo changed`); write(`${v.r}/a b.js`, "raw\r\n");
+  { const f = "a b.js", x = show(w, f); same(x.out.split(/^@@.*\n/m)[1], `-${f}\n+raw\r\n`, "raw bytes"); show(w, f, true); ok(!fs.existsSync(`${d}/RAN`), "a program was started"); } fs.unlinkSync(`${v.r}/.gitattributes`);
+  committed(v.r, "dir/.env"); write(`${v.r}/dir/.env`, "SENTINEL-1"); git(v.r, "add", "-f", "-A"); git(v.r, "commit", "-qm", "all"); // a folder becomes a file, and a file a folder
+  fs.rmSync(`${v.r}/dir`, { recursive: true }); write(`${v.r}/dir`, "x\n"); fs.rmSync(`${v.r}/a.js`); write(`${v.r}/a.js/.env`, "SENTINEL-2"); git(v.r, "add", "-f", "-A"); w = written(v, ["code"]); exit(w, 0); ok(w.text.includes("- a.js (deleted)") && w.text.includes("- dir (added)"), w.text);
+  for (const f of ["a.js", "dir"]) for (const which of [false, true]) ok(!/SENTINEL/.test(show(w, f, which).all), f); same(show(w, "a.js", true).out, "one\n", "deleted file"); ok(show(w, "a.js").code !== 0, "a folder was compared"); ok(!/SENTINEL/.test(w.all + w.text), "request");
+});
+test("E04", "the list names every changed mode, which the comparison cannot show", (d) => {
+  const v = review(d, "code", (r) => { for (const f of ["on.sh", "off.sh", "same.sh", "gone.sh", "kept.sh"]) write(`${r}/${f}`, "x\n"); for (const f of ["off.sh", "same.sh", "gone.sh", "kept.sh"]) fs.chmodSync(`${r}/${f}`, 0o755); git(r, "add", "."); git(r, "commit", "-qm", "scripts");
+    git(r, "rm", "-q", "--cached", "kept.sh"); fs.chmodSync(`${r}/on.sh`, 0o755); fs.chmodSync(`${r}/off.sh`, 0o644); write(`${r}/same.sh`, "y\n"); fs.unlinkSync(`${r}/gone.sh`); write(`${r}/more.sh`, "z\n"); fs.chmodSync(`${r}/more.sh`, 0o755); });
+  for (const l of ["on.sh (modified, mode changed from 100644 to 100755)", "off.sh (modified, mode changed from 100755 to 100644)", "same.sh (modified)", "gone.sh (deleted, mode 100755)", "kept.sh (unchanged on disk, removed from the index, mode 100755)", "more.sh (added, mode 100755)", "new.js (added)"]) ok(v.made.includes(`- ${l}\n`), `${l}\n${v.made}`);
+  holds(v.check([v.job({ answer: v.answer("PASS", undefined, { files: "on.sh\noff.sh\nsame.sh\ngone.sh\nkept.sh\nmore.sh\nnew.js" }) })]), "DONE");
+});
+test("E04", "check does not remove a request file that is inside the reviewed repository", (d) => {
+  const v = review(d), w = written(v, ["code"]), inside = `${v.r}/${path.basename(path.dirname(w.file))}`; fs.renameSync(path.dirname(w.file), inside); const before = state(v.r), text = read(`${inside}/request.md`);
+  write(`${v.h}/jobs.json`, JSON.stringify([v.job({ summary: w.id, answer: "" })])); evidence(v.r, ["check", "code", w.id], { HOME: v.h, CODEX_COMPANION_SESSION_ID: "chat-1", TMPDIR: v.r }); same(read(`${inside}/request.md`), text, "request file"); same(state(v.r), before, "fingerprint");
+});
+test("E04", "each purpose has its own instruction, and a new repository needs no commit", (d) => {
+  const c = chain(d); c.reply(c.made, ...LEFT.P1); for (const [args, text] of [[["plan"], "critique of a plan"], [["consult"], "Answer the author's question"], [["repair", "--after", c.id], "This is a repair review"]]) { const w = written(c, args); exit(w, 0); ok(w.text.includes(text), text); ok(w.text.trim().split("\n").at(-1).startsWith("DHP-REVIEW "), "last line"); }
+  const r = `${d}/fresh`; fs.mkdirSync(r); git(r, "init", "-q"); write(`${r}/x.js`, "x"); const w = written({ r, h: c.h }, ["code"]); exit(w, 0); ok(w.text.includes("Nothing is committed yet") && !w.text.includes("git --no-pager"), w.text); ok(!w.out.includes("--at"), "a commit that does not exist");
+});
+test("E04", "no file is left behind: not by a refused request, and not after the check of a finished job", (d) => {
+  const v = review(d), left = (w) => fs.readdirSync(w.tmp).join(); let w = written(v, ["code"], { input: " \n" }); exit(w, 1); has(w, "the notes are empty"); same(left(w), "", "empty notes"); w = written(v, ["code", "--skip", "nothing=unrelated: x"]); exit(w, 1); same(left(w), "", "refused");
+  w = written(v, ["code"], { env: { TMPDIR: v.r } }); exit(w, 1); has(w, "inside the reviewed one"); same(git(v.r, "status", "--porcelain").trim(), "?? new.js", "a file in the repository");
+  w = written(v, ["code"]); const look = (status) => { write(`${v.h}/jobs.json`, JSON.stringify([v.job({ status, summary: w.id, answer: "" })])); evidence(v.r, ["check", "code", w.id], { ...{ HOME: v.h, TMPDIR: w.tmp } }); };
+  look("running"); ok(fs.existsSync(w.file), "removed while Codex reads it"); write(`${v.h}/jobs.json`, JSON.stringify([v.job({ status: "running", summary: w.id, answer: "" }), v.job({ id: "task-9" })]));
+  evidence(v.r, ["check", "code", w.id, "--job", "task-9"], { HOME: v.h, TMPDIR: w.tmp }); ok(fs.existsSync(w.file), "removed because of another job"); write(`${v.h}/jobs.json`, JSON.stringify([v.job({ id: "task-9" })])); evidence(v.r, ["check", "code", w.id], { HOME: v.h, TMPDIR: w.tmp }); ok(fs.existsSync(w.file), "removed before Codex started"); for (const status of ["failed", "cancelled"]) { look(status); same(left(w), "", status); w = written(v, ["code"]); } write(`${w.tmp}/mine`, "x"); look("completed"); same(left(w), "mine", "after the check");
+  w = written(v, ["code"]); write(`${path.dirname(w.file)}/mine`, "x"); look("completed"); same(fs.readdirSync(path.dirname(w.file)).join(), "mine", "a file that is not ours");
 });
 
 // ------------------------------------------------------------------ update

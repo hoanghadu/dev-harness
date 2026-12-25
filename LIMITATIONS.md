@@ -8,7 +8,10 @@
 - **Files are compared as they are on disk.** With Git LFS, line-ending conversion or a sparse checkout, untouched files can appear as changed or deleted. They then have to be reviewed or left out with a reason.
 - **The script does not see the project's checks.** `best_status` rates the review only. `only_if` repeats that the project's own checks must have run, but whether they did is Claude's word.
 - **Reasons are Claude's word.** This goes for `--skip`, `--outside` and `--defer-p2`. The result records them, and the reviewer sees the first.
-- **Each review stands alone.** The script does not know whether findings of an earlier review are settled, or whether work before `--base` was reviewed. The result names the base.
+- **The script does not judge repairs.** It counts the rounds, but does not know whether the findings of an earlier review are settled, or whether work before `--base` was reviewed. The result names the base.
+- **The repair limit can be walked around.** A new `request code` starts at zero, and `--owner-allows` is Claude's word. Rounds of a plan are not counted. Whether the review before a repair covered every file is only known if its `check` ran before the repair.
+- **Not every review survives a commit.** Where Git changes files on the way in, as with line endings or LFS, and for the first commit of a repository, the content has to be reviewed again.
+- **Small files stay behind** in the temporary folder until the system clears it: the counts and verdict that each `check` found, and a request file if its `check` never runs. The request holds Claude's notes and file names, no file contents.
 - **Unusual wording can hold back a good review.** If Codex uses severity labels or verdicts in running text, or adds notes to its file list, the result is `REVIEW_PENDING` rather than a guess. A finding described without any label is not noticed.
 - **A plan that exists only in the chat has no fingerprint.** For a plan review, the check covers the repository the plan was based on.
 - **"Read-only" covers files, not reading.** Codex can read what your user account can read. The prompt tells it to leave credential files alone, but that is only an instruction.

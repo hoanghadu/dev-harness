@@ -1,5 +1,5 @@
-<!-- DEVHARNESS-POLICY v1.0.12: see ~/dev-harness-policy/docs/installation.md -->
-# Development policy (DevHarness 1.0.12)
+<!-- DEVHARNESS-POLICY v1.1.0: see ~/dev-harness-policy/docs/installation.md -->
+# Development policy (DevHarness 1.1.0)
 
 Use this when a request would change code, configuration, tests or project docs, or asks for a technical design. Skip it for questions and other conversation.
 
@@ -36,12 +36,12 @@ Do obvious, reversible parts of the task, such as a missing test, without asking
 
 ## Asking Codex
 
-Call the Agent tool with `subagent_type: "codex:codex-rescue"` and wait for the answer before you finish. Write the full request to a file outside the repository: "Read-only. Do not edit files, start other agents or workflows, or open .env or credential files.", the absolute repository path, the goal, the constraints and the specific question. Send only the short prompt from `~/dev-harness-policy/rules/review.md`, which points to that file; longer prompts can fail in the sandbox. Never send secrets or unrelated code.
+Call the Agent tool with `subagent_type: "codex:codex-rescue"` and wait for the answer before you finish. Read `~/dev-harness-policy/rules/review.md` first. Its script writes the complete request from your notes: the goal, the constraints, the checks and their results, or your question. Send Codex exactly the short prompt it prints; longer prompts can fail in the sandbox. Never put secrets or unrelated code in the notes.
 
-Read that guide first. Check each finding against the code or a test before acting on it. Reject wrong advice with evidence.
+Check each finding against the code or a test before acting on it. Reject wrong advice with evidence.
 
 - One review per milestone, by Codex. No second review tool on the same change.
-- After a material repair, ask Codex to check only that repair. At most two repair rounds, plus one last if the worst finding left is P2.
+- After a material repair, ask Codex to check only that repair. At most two repair rounds, plus one last if the worst finding left is P2. The script counts them. Only the owner can allow more.
 - An empty reply, an error, a code review that leaves out changed files, or evidence that does not verify means the review did not happen. Do not retry a permission or login failure, change permissions to get past it, or review it yourself and call that independent. Finish the safe work and report REVIEW_PENDING.
 
 ## Authorisation

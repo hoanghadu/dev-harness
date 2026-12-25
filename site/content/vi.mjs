@@ -46,7 +46,7 @@ ${table(["Chế độ", "Công việc điển hình", "Có thêm gì"], [
 <h3>Review được gắn với code như thế nào</h3>
 <p>Câu “Codex bảo ổn rồi” rất dễ viết ra. Một script nhỏ sẽ kiểm tra câu đó có đúng không:</p>
 ${route("across", [
-  [`Yêu cầu`, `<p>Script lấy dấu vân tay của code, liệt kê mọi file đã thay đổi và cấp một mã dùng một lần.</p>`, icon.print],
+  [`Yêu cầu`, `<p>Script lấy dấu vân tay của code, liệt kê mọi file đã thay đổi, cấp một mã dùng một lần và soạn sẵn yêu cầu hoàn chỉnh.</p>`, icon.print],
   [`Review`, `<p>Codex đọc các file rồi trả về các phát hiện kèm mức độ, kết luận, mã yêu cầu và dấu vân tay.</p>`, icon.lens],
   [`Kiểm tra`, `<p>Script tìm câu trả lời đã lưu cho đúng yêu cầu đó, rồi đối chiếu phiên chat, thời gian, chế độ chỉ đọc, các file đã đọc và code hiện tại.</p>`, icon.compare],
   [`Kết quả`, `<p>Nếu một file được theo dõi đã đổi hoặc bị bỏ sót, review không được tính và trạng thái không thể là <code>DONE</code>.</p>`, icon.signal],
@@ -113,12 +113,12 @@ ${table(["Công cụ", "Là gì", "Công việc được review ra sao", "Nên c
 
 <section class="band tint" id="different"><h2>Vì sao giải pháp này khác biệt</h2>
 ${cards("points", [
-  [icon.print, `Bằng chứng thay cho lời hứa`, `Review bằng mô hình thứ hai thì nơi khác cũng có. Ở đây, mỗi review còn được gắn với đúng một yêu cầu và đúng một trạng thái của code. Nếu một file đã review bị sửa sau đó, script sẽ nhận ra.`],
+  [icon.print, `Bằng chứng thay cho lời hứa`, `Review bằng mô hình thứ hai thì nơi khác cũng có. Ở đây, mỗi review còn được gắn với đúng một yêu cầu và đúng một trạng thái của code. Nếu một file đã review bị sửa sau đó, script sẽ nhận ra. Nếu bạn commit nguyên vẹn, review vẫn được tính.`],
   [icon.chat, `Không phải học gì`, `Không lệnh, không từ khoá. Bạn viết điều mình muốn, và quy tắc có hiệu lực trong mọi phiên Claude Code mới.`],
   [icon.light, `Rất ít thứ phải bảo trì`, `Chỉ có văn bản và hai công cụ dòng lệnh nhỏ. Không dịch vụ chạy nền, không hook, không thư viện bên thứ ba. Tài liệu dài chỉ được mở khi công việc cần.`],
   [icon.gap, `Trung thực khi còn thiếu`, `Test chưa chạy hay review thất bại sẽ hiện ngay ở trạng thái, không nằm trong ghi chú cuối trang.`],
   [icon.undo, `Dùng thử an toàn`, `Trình cài đặt sao lưu mọi file nó thay đổi, dừng lại khi gặp điều bất thường và khôi phục được chính xác trạng thái cũ.`],
-  [icon.flask, `Bản thân nó cũng được kiểm thử`, `Khoảng 350 test ngoại tuyến, chạy trên cả macOS và Linux, bao phủ trình cài đặt và phần kiểm tra bằng chứng, gồm cả file hỏng, file đã bị sửa và câu trả lời thuộc về một review khác.`],
+  [icon.flask, `Bản thân nó cũng được kiểm thử`, `Khoảng 400 test ngoại tuyến, chạy trên cả macOS và Linux, bao phủ trình cài đặt và phần kiểm tra bằng chứng, gồm cả file hỏng, file đã bị sửa và câu trả lời thuộc về một review khác.`],
 ])}
 <h3>Những điều nó không làm được</h3>
 <ul class="limits">
@@ -185,6 +185,8 @@ ${faq([
   ["Tôi có cần cả tài khoản Claude lẫn Codex không?", "Để dùng trọn quy trình thì cần cả hai. Nếu không có Codex, việc ở chế độ Simple vẫn chạy bình thường. Việc Standard và những phần đảo ngược được của việc Complex vẫn được làm xong và kết thúc ở <code>REVIEW_PENDING</code>. Với việc Critical, Claude chỉ tìm hiểu và chuẩn bị, rồi báo <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>."],
   ["Nó có làm chậm các việc nhỏ không?", "Hầu như không. Việc ở chế độ Simple chỉ gồm sửa, một kiểm tra đúng chỗ và báo cáo. Câu hỏi thông thường thì nhận câu trả lời thông thường."],
   ["Sao không để Claude tự review code của mình?", "Claude vẫn tự kiểm tra. Nhưng người review có cùng giả định với người viết thường bỏ sót cùng một chỗ. Một mô hình khác không phải là bảo đảm, chỉ là một góc nhìn độc lập hơn."],
+  ["Codex kiểm tra lại phần sửa bao nhiêu lần?", "Tối đa hai lần, và thêm một lần nếu chỉ còn lỗi có phạm vi hạn chế (P2). Script tự đếm số vòng và từ chối vòng vượt quá giới hạn. Khi đó Claude báo những gì còn để ngỏ, và bạn quyết định có cho thêm một vòng hay không. Lần review hỏng vì lý do kỹ thuật không tính là một vòng."],
+  ["Sau khi tôi commit thì review còn được tính không?", "Có, nếu nội dung không đổi. Điều này cũng đúng khi gộp nhiều commit thành một. Lúc đó script còn kiểm tra rằng mọi file đã review đều nằm trong commit và không có gì chưa review lọt vào. Cách này không dùng được khi Git tự đổi nội dung file lúc commit, như ký tự xuống dòng hay LFS, và với commit đầu tiên của repo."],
   ["Nếu Claude và Codex bất đồng thì sao?", "Claude đối chiếu phát hiện đó với code. Nếu đúng thì sửa. Nếu sai thì bác bỏ và đưa ra bằng chứng. Phát hiện nghiêm trọng chưa giải quyết được sẽ giữ trạng thái ở <code>BLOCKED</code> hoặc <code>NEEDS_DECISION</code>."],
   ["Vì sao DevHarness chọn hướng dẫn thay vì cưỡng chế?", "Vì những quyết định quan trọng nhất cần sự phán đoán: thay đổi này rủi ro đến đâu, phát hiện kia có đúng không, bài test có thật sự chứng minh được gì không. Script có thể chặn một lệnh, nhưng không quyết định thay được những điều đó. Chặn cứng còn dễ cản cả việc hợp lệ và phải thêm hook vào cài đặt của bạn, trong khi văn bản thì dễ đọc, dễ sửa và dễ gỡ. Cái giá là Claude có thể bỏ sót một quy tắc. Vì vậy DevHarness bổ sung hai thứ: một script kiểm tra xem review có thật sự ứng với code hiện tại không, và một trạng thái nói rõ còn thiếu gì. Những giới hạn cứng nên giao cho công cụ sinh ra để làm việc đó: quy tắc phân quyền, sandbox, bảo vệ nhánh và kiểm tra CI bắt buộc. Hãy dùng cả hai."],
   ["Nó có tự push hay deploy không?", "Quy tắc cấm push, merge, deploy và xoá dữ liệu nếu bạn không yêu cầu chính việc đó. Đây chỉ là hướng dẫn, nên bạn vẫn cần bảo vệ các nhánh và môi trường quan trọng."],

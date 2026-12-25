@@ -46,7 +46,7 @@ ${table(["Mode", "Typical work", "What is added"], [
 <h3>How a review is tied to the code</h3>
 <p>“Codex said it is fine” is easy to write. A small script checks whether that holds:</p>
 ${route("across", [
-  [`Request`, `<p>The script takes a fingerprint of the code, lists every changed file and issues a one-time ID.</p>`, icon.print],
+  [`Request`, `<p>The script takes a fingerprint of the code, lists every changed file, issues a one-time ID and writes the complete request.</p>`, icon.print],
   [`Review`, `<p>Codex reads the files and returns findings with a severity, a verdict, the ID and the fingerprint.</p>`, icon.lens],
   [`Check`, `<p>The script looks up the stored answer to exactly that request and compares the chat, the times, the read-only flag, the files read and the current code.</p>`, icon.compare],
   [`Result`, `<p>If a covered file has changed or was left out, the review does not count and the status cannot be <code>DONE</code>.</p>`, icon.signal],
@@ -113,12 +113,12 @@ ${table(["Tool", "What it is", "How work gets reviewed", "Choose it when"], [
 
 <section class="band tint" id="different"><h2>What makes it different</h2>
 ${cards("points", [
-  [icon.print, `Evidence, not assurances`, `A review by a second model is available elsewhere. Here the review is also tied to one request and one exact state of the code. Change a reviewed file afterwards and the script notices.`],
+  [icon.print, `Evidence, not assurances`, `A review by a second model is available elsewhere. Here the review is also tied to one request and one exact state of the code. Change a reviewed file afterwards and the script notices. Commit it unchanged, and the review still counts.`],
   [icon.chat, `Nothing to learn`, `No command, no keyword. You write what you want, and the rules apply in every new Claude Code session.`],
   [icon.light, `Very little to maintain`, `Text and two command-line helpers. No background service, no hooks, no third-party packages. Longer guides are opened only when a task needs them.`],
   [icon.gap, `Honest when something is missing`, `A test that did not run or a review that failed shows up in the status instead of a footnote.`],
   [icon.undo, `Safe to try`, `The installer backs up every file it changes, stops if it meets something unexpected, and can restore the earlier state exactly.`],
-  [icon.flask, `Tested itself`, `About 350 offline tests, run on macOS and Linux, cover the installer and the evidence check, including damaged files, edited files and answers that belong to another review.`],
+  [icon.flask, `Tested itself`, `About 400 offline tests, run on macOS and Linux, cover the installer and the evidence check, including damaged files, edited files and answers that belong to another review.`],
 ])}
 <h3>What it cannot do</h3>
 <ul class="limits">
@@ -185,6 +185,8 @@ ${faq([
   ["Do I need both a Claude and a Codex subscription?", "You need access to both for the full workflow. Without Codex, Simple tasks work normally. Standard work and the reversible parts of Complex work are finished and end as <code>REVIEW_PENDING</code>. For Critical work, Claude only investigates and prepares, then reports <code>BLOCKED</code> or <code>NEEDS_DECISION</code>."],
   ["Does it slow down small tasks?", "Hardly. A Simple task gets an edit, a targeted check and a report. Plain questions get a plain answer."],
   ["Why not let Claude review its own code?", "It does check its own work. But a reviewer that shares the author's assumptions tends to miss the same things. A different model is no guarantee, only a more independent look."],
+  ["How often does Codex check a repair?", "Twice at most, and once more if only a limited defect (P2) is left. The script counts the rounds and refuses one too many. Claude then reports what is still open, and you decide whether to allow another. A review that failed for technical reasons does not count as a round."],
+  ["Does a review still count after I commit?", "Yes, if the content is the same. That also holds when several commits are joined into one. The check then also makes sure that every reviewed file is in the commit and that nothing unreviewed came in. It does not work where Git changes files while committing, such as line endings or LFS, or for the first commit of a repository."],
   ["What if Claude and Codex disagree?", "Claude tests the finding against the code. If it is real, it gets fixed. If it is wrong, Claude rejects it and shows the evidence. Serious findings that nobody could settle keep the status at <code>BLOCKED</code> or <code>NEEDS_DECISION</code>."],
   ["Why does DevHarness instruct instead of enforce?", "Because the decisions that matter most need judgement: how risky a change is, whether a finding is real, whether a test proves anything. A script can block a command, but it cannot decide those. Strict blocking would also stop legitimate work and need hooks in your settings, while plain text is easy to read, change and remove. The price is that Claude can miss a rule. So DevHarness adds two things: a script that checks whether a review really covers the present code, and a status that names what is missing. Leave hard limits to tools built for them: permission rules, the sandbox, branch protection and required CI checks. Use both."],
   ["Will it push or deploy by itself?", "The rules forbid pushing, merging, deploying and deleting data unless you ask for that action. They are instructions, so protect important branches and environments as well."],

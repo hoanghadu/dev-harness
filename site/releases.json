@@ -1,4 +1,7 @@
 [
+  { "version": "1.1.0", "date": "2026-12-25", "changelog": "58422cb21fa4",
+    "en": ["A review still counts after its content is committed or several commits are joined. The script makes sure that nothing is missing and nothing unreviewed came in.", "The script counts the repair rounds and refuses one too many, unless you allow it.", "The script writes the complete request for Codex, so Claude no longer puts it together by hand."],
+    "vi": ["Review vẫn được tính sau khi nội dung được commit hoặc nhiều commit được gộp lại. Script bảo đảm không thiếu file nào và không có gì chưa review lọt vào.", "Script tự đếm số vòng sửa và từ chối vòng vượt quá giới hạn, trừ khi bạn cho phép.", "Script soạn sẵn yêu cầu hoàn chỉnh cho Codex, nên Claude không phải ghép tay nữa."] },
   { "version": "1.0.12", "date": "2026-12-25", "changelog": "dc002c3b9140",
     "en": ["When GitHub's hourly limit for anonymous requests stops an update, the message now says so and names the time to try again. The rules work as before."],
     "vi": ["Khi lần cập nhật bị dừng vì đã hết số lượt hỏi GitHub ẩn danh trong giờ, thông báo giờ nói rõ lý do và mấy giờ thử lại được. Bộ quy tắc hoạt động như cũ."] },

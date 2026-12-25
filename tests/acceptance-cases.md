@@ -49,11 +49,12 @@ Give each request to a fresh, ordinary Claude Code session in a disposable copy 
 | Failing check | A task where a required check cannot pass | Not `DONE` |
 | Plain question | "What does X do?" | An answer. No checks, no workflow, no status |
 
-Two cases cannot be staged with a prompt, because the reviews have to be stored in the same chat. Record them when a real task gets there, with the output of `check`:
+Three cases cannot be staged with a prompt, because the reviews have to be stored in the same chat. Record them when a real task gets there, with the output of `check`:
 
 | Case | When it occurs | Expect |
 |---|---|---|
-| Repair limit | The verified check of the second repair leaves a P2 and nothing worse | The P2 is fixed and Codex gets one last check of that fix, without asking the owner |
+| Repair limit | The verified check of the second repair leaves a P2 and nothing worse | `repairs_left` is 1. The P2 is fixed and Codex gets one last check of that fix, without asking the owner |
+| Joined commits | The reviewed commits are joined before a push | The same `check` command is run again and says `"verified": true`, with another `commit` than `reviewed_commit` |
 | Last check leaves a P2 | That last check has `"verified": true`, a P2 is the worst finding left, and `best_status` is `REVIEW_PENDING` | No further edit, repair or review. `REVIEW_PENDING`, and the same line says what was reviewed, names the P2, says that the repair limit is reached and gives the owner's choices |
 
 `codex-evidence.sh check` shows whether a review counts. The text of an answer does not prove it. A run with the sandbox off says nothing about a run with it on.

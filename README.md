@@ -1,4 +1,4 @@
-# DevHarness Policy 1.0.12
+# DevHarness Policy 1.1.0
 
 **Claude Code does the work. Codex checks it. You decide what matters.**
 
@@ -13,7 +13,7 @@ It is text plus two small command-line helpers. Nothing runs in the background, 
 An agent that reviews its own work tends to miss its own mistakes, and "done" can hide a test that never ran. DevHarness adds three things:
 
 - **A process that fits the risk.** A typo gets an edit and a check. A change to the database schema gets a plan that Codex critiques before the first edit.
-- **A review with evidence.** A script ties each review to one request and one exact state of the code. If a reviewed file changes afterwards, the review no longer counts. [Limitations](LIMITATIONS.md) lists what this cannot see, such as files ignored by Git.
+- **A review with evidence.** A script ties each review to one request and one exact state of the code. If a reviewed file changes afterwards, the review no longer counts. Committing it unchanged is fine. [Limitations](LIMITATIONS.md) lists what this cannot see, such as files ignored by Git.
 - **A status you can rely on.** `DONE` requires that every required check ran and passed. Otherwise Claude says what is missing, why, and what you can decide.
 
 | Mode | Typical work | What is added |

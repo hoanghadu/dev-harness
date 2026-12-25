@@ -20,9 +20,7 @@ Base the plan on the existing code. List alternatives only where the choice is c
 
 ## 3. Get the critique before implementing
 
-Run `~/dev-harness-policy/scripts/codex-evidence.sh request plan` in the repository. Send Codex the brief, the plan and the relevant file paths, with the opening and closing text it printed, and ask:
-
-> Inspect the code yourself. Find wrong assumptions, missing requirements, security, privacy or data-consistency problems, failure modes, compatibility and performance risks, testing gaps, unnecessary complexity and simpler options. For each finding give severity P0 to P3, evidence with file:line, the failure scenario and a fix. The verdict is PASS, PASS_WITH_MINOR_NOTES, CHANGES_REQUIRED, BLOCK or INCONCLUSIVE.
+Run `~/dev-harness-policy/scripts/codex-evidence.sh request plan --notes` in the repository, with the brief, the plan, the relevant file paths and any specific question as the notes. How the notes, the prompt and the check work is in review.md.
 
 Before the first edit, run the `check` command it printed and keep its result, as described in review.md. A plan review does not have to name changed files. The fingerprint covers the repository, not a plan that exists only in the chat.
 
