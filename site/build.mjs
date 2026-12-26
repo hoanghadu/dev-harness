@@ -1,17 +1,19 @@
 // Builds the documentation site: node site/build.mjs [OUTPUT-FOLDER]
 // Stops with exit code 1 if the site does not match the release: the version, the changelog and the manifest
-// come from the package, and both languages must describe every version. Needs only Node.
+// come from the package, and every language must describe every version. Needs only Node.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPO, layout } from "./layout.mjs";
+import { REPO, layout, notesKey } from "./layout.mjs";
 import en from "./content/en.mjs";
 import vi from "./content/vi.mjs";
+import zh from "./content/zh.mjs";
 
 const SITE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.dirname(SITE), OUT = path.resolve(process.argv[2] ?? path.join(SITE, "dist"));
 const read = (name) => fs.readFileSync(path.join(ROOT, name));
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+const PAGES = [en, vi, zh], KEYS = PAGES.map(notesKey);
 const problems = [], need = (value, message) => { if (!value) problems.push(message); };
 
 const version = read("VERSION").toString().trim();
@@ -35,12 +37,12 @@ for (const [file, declared] of Object.entries({ "README.md": /^# DevHarness (\S+
 need(read("rules/development.md").toString().split("\n")[1] === `# Development policy (DevHarness ${version})`, `the heading of rules/development.md does not name version ${version}`);
 need(releases[0]?.version === version, `site/releases.json starts with ${releases[0]?.version}, but VERSION is ${version}`);
 need(releases.map((r) => `${r.version} ${r.date}`).join() === changelog.join(), "site/releases.json and CHANGELOG.md do not list the same versions and dates");
-for (const r of releases) for (const lang of ["en", "vi"])
+for (const r of releases) for (const lang of KEYS)
   need(r[lang]?.length && r[lang].every((s) => s.trim()), `release ${r.version} has no notes in "${lang}"`);
-// Whoever edits a changelog entry has to look at both languages again, and then records the new value.
-releases.forEach((r, i) => { const now = sha256((entries[i] ?? "").trim()).slice(0, 12); need(r.changelog === now, `the changelog entry for ${r.version} changed: check its notes in both languages, then set "changelog": "${now}"`); });
-for (const lang of ["en", "vi"]) { const notes = releases.flatMap((r) => r[lang] ?? []); need(new Set(notes.map((n) => n.replace(/\s+/g, " ").trim())).size === notes.length, `a release note in "${lang}" is used twice`); }
-for (const lang of ["en", "vi"]) need(releases.every((r) => r.en?.length === r[lang]?.length), `the release notes in "${lang}" have another number of points`);
+// Whoever edits a changelog entry has to look at every language again, and then records the new value.
+releases.forEach((r, i) => { const now = sha256((entries[i] ?? "").trim()).slice(0, 12); need(r.changelog === now, `the changelog entry for ${r.version} changed: check its notes in every language, then set "changelog": "${now}"`); });
+for (const lang of KEYS) { const notes = releases.flatMap((r) => r[lang] ?? []); need(new Set(notes.map((n) => n.replace(/\s+/g, " ").trim())).size === notes.length, `a release note in "${lang}" is used twice`); }
+for (const lang of KEYS) need(releases.every((r) => r.en?.length === r[lang]?.length), `the release notes in "${lang}" have another number of points`);
 
 // What a browser fetches on its own has to come from this site. So any address on another server stops the build,
 // except where it is only a link to click on, text, or a statement about the page. Scripts are not looked into.
@@ -70,7 +72,7 @@ function loads(html) {
 }
 
 const context = { version, releases, releaseId: sha256(read("SHA256SUMS")) };
-const pages = [en, vi].map((page) => ({ page, html: layout(page, context).replaceAll("%VERSION%", version) }));
+const pages = PAGES.map((page) => ({ page, html: layout(page, context).replaceAll("%VERSION%", version) }));
 const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
 const shape = (html) => ["h2", "h3", "details", "tr", "li", "pre"].map((tag) => `${tag}:${html.split(`<${tag}`).length - 1}`).join(" ");
 for (const { page, html } of pages) {
@@ -81,8 +83,10 @@ for (const { page, html } of pages) {
   for (const found of loads(html)) need(false, `${page.lang}: loads something from another server: ${found}`);
   need(!/undefined|\[object |NaN/.test(html), `${page.lang}: a value is missing in the page`);
 }
-need(ids(pages[0].html).join() === ids(pages[1].html).join(), "the two languages do not have the same sections");
-need(shape(pages[0].html) === shape(pages[1].html), `the two languages differ in structure:\n  en ${shape(pages[0].html)}\n  vi ${shape(pages[1].html)}`);
+for (const { page, html } of pages.slice(1)) {
+  need(ids(pages[0].html).join() === ids(html).join(), `en and ${page.lang} do not have the same sections`);
+  need(shape(pages[0].html) === shape(html), `en and ${page.lang} differ in structure:\n  en ${shape(pages[0].html)}\n  ${page.lang} ${shape(html)}`);
+}
 
 const css = read("site/style.css").toString();
 const published = ["style.css", "social.png", ...fs.readdirSync(path.join(SITE, "fonts"), { recursive: true }).map((f) => `fonts/${f}`).filter((f) => fs.statSync(path.join(SITE, f)).isFile())], base = "https://site.invalid/dev-harness/";

@@ -7,7 +7,7 @@ export default {
   lang: "zh-CN", dir: "zh/",
   title: "DevHarness：Claude Code 负责执行，Codex 独立审查",
   description: "为 Claude Code 制定的开发规则。Claude 从接到需求到汇报结果全程负责，Codex 独立审查，产品和风险相关的决定由你来做。",
-  ui: { skip: "跳到正文", nav: "章节", other: "English", otherLang: "en", start: "安装", version: "版本", releases: "发布记录",
+  ui: { skip: "跳到正文", nav: "章节", start: "安装", version: "版本", releases: "发布记录",
     releasesIntro: "每次发布都会重新生成本页，因此这里介绍的始终是最新版。", releaseId: "发布标识 · 版本",
     older: "历史版本", licence: "MIT 许可证", source: "源代码", issues: "反馈问题", downloads: "GitHub 发布记录", changelog: "完整变更日志（英文）", copy: "复制", copied: "已复制", failed: "请选中文本后复制" },
   nav: [["why", "为什么"], ["how", "解决方案"], ["report", "运作方式"], ["compare", "对比"], ["different", "特点"], ["start", "上手"], ["faq", "问答"], ["releases", "发布"]],
@@ -24,7 +24,7 @@ ${cards("pictures", [
   [why.messenger, `你成了传话人`, `在两个 AI 工具之间来回复制反馈，还要回答 agent 本来能自己解决的技术问题，原本想省下的时间就这么花掉了。`],
 ])}
 <aside class="story"><h3>我们自己试用时遇到的例子</h3>
-<p>试用 1.0.5 版时，我们把为私密备注新建数据库表当作常规任务。项目的浏览器测试还没跑，任务就报了 <code>DONE</code>。1.0.6 版补上了这两个缺口：所有数据库结构变更至少要用 Complex 模式，只要有必跑的检查没执行，状态就是 <code>BLOCKED</code>。</p></aside>
+<p>1.0.5 版把为私密备注新建数据库表当作常规任务处理。项目的浏览器测试还没跑，任务就报了 <code>DONE</code>。1.0.6 版补上了这两个缺口：所有数据库结构变更至少要用 Complex 模式，只要有必跑的检查没执行，状态就是 <code>BLOCKED</code>。</p></aside>
 </section>
 
 <section class="band tint" id="how"><h2>解决方案：明确分工，按风险选流程，核验证据</h2>

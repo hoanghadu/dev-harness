@@ -1,8 +1,11 @@
-// The parts both languages share. Texts come from content/*.mjs, pictures from art.mjs.
+// The parts all languages share. Texts come from content/*.mjs, pictures from art.mjs.
 import { favicon, journey, logo } from "./art.mjs";
 
 export const URL_BASE = "https://hoanghadu.github.io/dev-harness/";
 export const REPO = "https://github.com/hoanghadu/dev-harness";
+
+const LANGUAGES = [["en", "", "EN", "English"], ["vi", "vi/", "VI", "Tiếng Việt"], ["zh-CN", "zh/", "中文", "中文"]];
+export const notesKey = (page) => page.lang.slice(0, 2); // zh-CN: the key "zh" in releases.json
 
 export const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const code = (text) => `<pre tabindex="0"><code>${escape(text)}</code></pre>`;
@@ -35,9 +38,9 @@ export const map = (m) => `<div class="board"><table class="map"><caption>${m.ca
     `<td class="m${i}${on === "1" ? " stop" : ""}"><span>${on === "1" ? m.yes : m.no}</span></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 
 export function layout(page, { version, releases, releaseId }) {
-  const up = page.dir ? "../" : "", t = page.ui, other = page.dir ? "../" : "vi/";
+  const up = page.dir ? "../" : "", t = page.ui;
   const list = (some) => `<div class="history">${some.map((r) => `<article><h3>${r.version}</h3><p><time datetime="${r.date}">${r.date}</time></p><ul>${
-    r[page.lang].map((n) => `<li>${escape(n)}</li>`).join("")}</ul></article>`).join("")}</div>`;
+    (r[notesKey(page)] ?? []).map((n) => `<li>${escape(n)}</li>`).join("")}</ul></article>`).join("")}</div>`;
   return `<!doctype html>
 <html lang="${page.lang}">
 <head>
@@ -46,8 +49,7 @@ export function layout(page, { version, releases, releaseId }) {
 <title>${page.title}</title>
 <meta name="description" content="${escape(page.description)}">
 <link rel="canonical" href="${URL_BASE}${page.dir}">
-<link rel="alternate" hreflang="en" href="${URL_BASE}">
-<link rel="alternate" hreflang="vi" href="${URL_BASE}vi/">
+${LANGUAGES.map(([lang, dir]) => `<link rel="alternate" hreflang="${lang}" href="${URL_BASE}${dir}">`).join("\n")}
 <link rel="alternate" hreflang="x-default" href="${URL_BASE}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${page.title}">
@@ -64,7 +66,7 @@ export function layout(page, { version, releases, releaseId }) {
 <header class="band">
 <a class="name" href="#main">${logo}DevHarness</a>
 <nav aria-label="${t.nav}">${page.nav.map(([id, text]) => `<a href="#${id}">${text}</a>`).join("")}</nav>
-<p class="tools"><a href="${other}" lang="${t.otherLang}" hreflang="${t.otherLang}">${t.other}</a><a href="${REPO}">GitHub</a></p>
+<p class="tools">${LANGUAGES.filter(([lang]) => lang !== page.lang).map(([lang, dir, short, name]) => `<a href="${up}${dir}" lang="${lang}" hreflang="${lang}" aria-label="${name}" title="${name}">${short}</a>`).join("")}<a href="${REPO}">GitHub</a></p>
 </header>
 <main id="main">
 <section class="hero band">

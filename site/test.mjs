@@ -13,7 +13,7 @@ let failed = 0, count = 0;
 function test(name, expected, change, published = "out/fonts/OFL.txt") {
   const dir = path.join(TOP, String(++count)), at = (f) => path.join(dir, f);
   const names = fs.readFileSync(path.join(ROOT, "SHA256SUMS"), "utf8").trim().split("\n").map((l) => l.slice(66));
-  const site = ["art.mjs", "build.mjs", "layout.mjs", "releases.json", "social.png", "style.css", "content/en.mjs", "content/vi.mjs"].map((f) => `site/${f}`).concat("LICENSE");
+  const site = ["art.mjs", "build.mjs", "layout.mjs", "releases.json", "social.png", "style.css", "content/en.mjs", "content/vi.mjs", "content/zh.mjs"].map((f) => `site/${f}`).concat("LICENSE");
   for (const f of ["SHA256SUMS", ...names, ...site]) { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), at(f)); }
   fs.cpSync(path.join(ROOT, "site/fonts"), at("site/fonts"), { recursive: true });
   const edit = (f, fn) => { const old = fs.readFileSync(at(f), "utf8"), now = fn(old); if (now === old) throw new Error(`${name}: the test changed nothing in ${f}`); fs.writeFileSync(at(f), now); };
@@ -24,7 +24,7 @@ function test(name, expected, change, published = "out/fonts/OFL.txt") {
   const drop = (f) => fs.rmSync(at(f));
   change?.({ edit, resum, notes, sum, put, drop });
   const run = spawnSync(process.execPath, [at("site/build.mjs"), at("out")], { encoding: "utf8" });
-  const good = expected ? run.status === 1 && run.stderr.includes(expected) && !fs.existsSync(at("out")) : run.status === 0 && fs.existsSync(at("out/vi/index.html")) && fs.existsSync(at(published));
+  const good = expected ? run.status === 1 && run.stderr.includes(expected) && !fs.existsSync(at("out")) : run.status === 0 && ["vi", "zh"].every((l) => fs.existsSync(at(`out/${l}/index.html`))) && fs.existsSync(at(published));
   if (!good) failed++;
   console.log(`${good ? "PASS" : "FAIL"}  ${name}${good ? "" : `\n${run.stdout}${run.stderr}`}`);
 }
@@ -46,9 +46,10 @@ for (const [name, heading] of [["without parentheses", "## $1 $2"], ["below an e
   resum(); notes((r) => { r[0].changelog = createHash("sha256").update(entry).digest("hex").slice(0, 12); });
 });
 test("no Vietnamese notes", 'has no notes in "vi"', ({ notes }) => notes((r) => { r[0].vi = []; }));
+test("no Chinese notes", 'has no notes in "zh"', ({ notes }) => notes((r) => { delete r[0].zh; }));
 test("notes copied from another release", "is used twice", ({ notes }) => notes((r) => { r[0].vi[0] = `${r[1].vi[0]} `; }));
 test("a section renamed in one language", "do not have the same sections", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace('id="different"', 'id="khac"')));
-test("a row missing in one language", "differ in structure", ({ edit }) => edit("site/content/vi.mjs", (s) => s.replace(/^ {2}\[status\("stop".*\n/m, "")));
+for (const lang of ["vi", "zh"]) test(`a row missing in ${lang}`, "differ in structure", ({ edit }) => edit(`site/content/${lang}.mjs`, (s) => s.replace(/^ {2}\[status\("stop".*\n/m, "")));
 const head = (html) => ({ edit }) => edit("site/layout.mjs", (s) => s.replace("</head>", `${html}\n</head>`)), css = (from, to) => ({ edit }) => edit("site/style.css", (s) => s.replace(from, to));
 for (const [name, html] of [
   ["a style sheet", '<link href="https://fonts.googleapis.com/css2?family=X" rel="stylesheet">'], ["a style sheet in single quotes", "<link rel='stylesheet' href='https://example.com/a.css'>"], ["an unquoted style sheet", "<link rel=stylesheet href=//example.com/a.css>"],

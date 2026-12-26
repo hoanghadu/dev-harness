@@ -7,7 +7,7 @@ export default {
   lang: "en", dir: "",
   title: "DevHarness: Claude Code owns the task, Codex reviews it",
   description: "Development rules for Claude Code. Claude carries a task from request to report, Codex reviews it independently, and you decide on product and risk.",
-  ui: { skip: "Skip to content", nav: "Sections", other: "Tiếng Việt", otherLang: "vi", start: "Install it", version: "Version", releases: "Releases",
+  ui: { skip: "Skip to content", nav: "Sections", start: "Install it", version: "Version", releases: "Releases",
     releasesIntro: "This page is rebuilt with every release, so it always describes the latest version.", releaseId: "Release id of version",
     older: "Earlier releases", licence: "MIT License", source: "Source code", issues: "Report a problem", downloads: "Releases on GitHub", changelog: "Full changelog", copy: "Copy", copied: "Copied", failed: "Select and copy" },
   nav: [["why", "Why"], ["how", "The solution"], ["report", "How it works"], ["compare", "Compare"], ["different", "What makes it different"], ["start", "Get started"], ["faq", "Q&amp;A"], ["releases", "Releases"]],
