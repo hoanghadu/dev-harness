@@ -7,7 +7,7 @@ export default {
   lang: "vi", dir: "vi/",
   title: "DevHarness: Claude Code làm trọn việc, Codex review độc lập",
   description: "Bộ quy tắc phát triển phần mềm cho Claude Code. Claude lo công việc từ yêu cầu đến báo cáo, Codex review độc lập, còn bạn quyết định về sản phẩm và rủi ro.",
-  ui: { skip: "Tới nội dung chính", nav: "Các phần", other: "English", otherLang: "en", start: "Cài đặt", version: "Phiên bản", releases: "Các phiên bản",
+  ui: { skip: "Tới nội dung chính", nav: "Các phần", start: "Cài đặt", version: "Phiên bản", releases: "Các phiên bản",
     releasesIntro: "Trang này được dựng lại theo từng bản phát hành, nên luôn mô tả phiên bản mới nhất.", releaseId: "Release id của bản",
     older: "Các bản trước đó", licence: "Giấy phép MIT", source: "Mã nguồn", issues: "Báo lỗi", downloads: "Các bản phát hành trên GitHub", changelog: "Nhật ký thay đổi đầy đủ (tiếng Anh)", copy: "Sao chép", copied: "Đã chép", failed: "Hãy chép tay" },
   nav: [["why", "Vì sao"], ["how", "Giải pháp"], ["report", "Cách hoạt động"], ["compare", "So sánh"], ["different", "Khác biệt"], ["start", "Bắt đầu"], ["faq", "Hỏi đáp"], ["releases", "Phiên bản"]],
