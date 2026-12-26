@@ -78,7 +78,7 @@ jobs:
           URL: ${{ steps.deployment.outputs.page_url }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          for page in "" vi/; do
+          for page in "" vi/ zh/; do
             for try in $(seq 1 12); do
               if curl -fsS "$URL$page?run=$GITHUB_RUN_ID-$try" | grep -qF "DevHarness $VERSION<"; then echo "$URL$page shows $VERSION"; continue 2; fi
               sleep 10
